@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 import json
-import sqlite3
+import os
+from app.services.database import connect
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List
 
 from app.schemas.analysis import AnalysisResponse
 
-DB_PATH = Path(__file__).resolve().parents[2] / "data" / "secureai_sentinel.db"
+DB_PATH = Path(os.getenv("SENTINEL_DB", Path(__file__).resolve().parents[2] / "data" / "secureai_sentinel.db"))
 
 
 class StorageService:
@@ -18,14 +19,18 @@ class StorageService:
         self._init_db()
 
     def _connect(self):
-        conn = sqlite3.connect(self.db_path)
-        conn.row_factory = sqlite3.Row
-        return conn
+        return connect(self.db_path)
 
     def _init_db(self) -> None:
         with self._connect() as conn:
             conn.executescript(
                 """
+                CREATE TABLE IF NOT EXISTS users (
+                    name TEXT PRIMARY KEY, digest TEXT NOT NULL, role TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, actor TEXT, action TEXT, outcome INTEGER, created TEXT);
+                CREATE TABLE IF NOT EXISTS assets (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, criticality INTEGER, exposed INTEGER);
                 CREATE TABLE IF NOT EXISTS projects (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     name TEXT NOT NULL,
@@ -42,6 +47,9 @@ class StorageService:
                     created_at TEXT NOT NULL,
                     FOREIGN KEY(project_id) REFERENCES projects(id)
                 );
+                CREATE TABLE IF NOT EXISTS tasks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, analysis_id INTEGER REFERENCES analyses(id),
+                    asset_id INTEGER REFERENCES assets(id), owner TEXT, due TEXT, state TEXT);
                 CREATE TABLE IF NOT EXISTS finding_status (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     analysis_id INTEGER NOT NULL,
@@ -59,10 +67,10 @@ class StorageService:
         created_at = datetime.now(timezone.utc).isoformat()
         with self._connect() as conn:
             cur = conn.execute(
-                "INSERT INTO projects(name, description, created_at) VALUES (?, ?, ?)",
+                "INSERT INTO projects(name, description, created_at) VALUES (?, ?, ?) RETURNING id",
                 (name, description, created_at),
             )
-            project_id = int(cur.lastrowid)
+            project_id = int(cur.fetchone()["id"])
         return {"id": project_id, "name": name, "description": description, "created_at": created_at}
 
     def list_projects(self) -> List[Dict[str, Any]]:
@@ -77,10 +85,10 @@ class StorageService:
             if not conn.execute("SELECT id FROM projects WHERE id=?", (project_id,)).fetchone():
                 raise ValueError(f"Project {project_id} does not exist")
             cur = conn.execute(
-                "INSERT INTO analyses(project_id, title, severity, score, payload_json, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO analyses(project_id, title, severity, score, payload_json, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
                 (project_id, analysis.title, analysis.risk.severity, analysis.risk.score, json.dumps(payload, ensure_ascii=False), created_at),
             )
-            analysis_id = int(cur.lastrowid)
+            analysis_id = int(cur.fetchone()["id"])
         return {"id": analysis_id, "project_id": project_id, "title": analysis.title, "severity": analysis.risk.severity, "score": analysis.risk.score, "created_at": created_at}
 
     def list_analyses(self, project_id: int | None = None) -> List[Dict[str, Any]]:
@@ -96,9 +104,17 @@ class StorageService:
             row = conn.execute("SELECT payload_json FROM analyses WHERE id=?", (analysis_id,)).fetchone()
         if not row:
             raise ValueError(f"Analysis {analysis_id} does not exist")
-        return json.loads(row["payload_json"])
+        payload = json.loads(row["payload_json"])
+        with self._connect() as conn:
+            for item in conn.execute("SELECT * FROM finding_status WHERE analysis_id=?", (analysis_id,)):
+                index = item["finding_index"]
+                if 0 <= index < len(payload["findings"]):
+                    payload["findings"][index].update(status=item["status"], remediation_owner=item["owner"])
+        return payload
 
     def update_finding_status(self, analysis_id: int, finding_index: int, status: str, owner: str | None = None) -> Dict[str, Any]:
+        if not 0 <= finding_index < len(self.get_analysis_payload(analysis_id)["findings"]):
+            raise ValueError("Invalid finding index")
         updated_at = datetime.now(timezone.utc).isoformat()
         with self._connect() as conn:
             if not conn.execute("SELECT id FROM analyses WHERE id=?", (analysis_id,)).fetchone():

@@ -1,38 +1,44 @@
-# SecureAI Sentinel v3.3.0
+# Sentinel 4.0.0-rc1
 
-## Chạy trên Windows
+Local evaluation build for one trusted team. Keep services on loopback. Existing 3.x API clients need a bearer token. Back up your existing database before changing versions. The Compose profile uses a new named volume. Export old container data before recreating a 3.x container.
 
-Giải nén, mở Docker Desktop và mở PowerShell trong thư mục chứa docker-compose.yml.
+## Windows and Docker Desktop
+
+Use Linux containers. Open PowerShell in the checkout. The first command runs isolated tests. Skip it if local script execution is disabled.
 
 ```powershell
+.\Test-Sentinel.ps1
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
-docker compose up --build
+docker compose up -d --build
+docker compose exec backend python create_user.py admin admin
 ```
 
-Mở http://127.0.0.1:5173 và chọn **Trivy JSON**, sau đó **Run Multi-Agent Analysis**. Hoặc dùng **Analyze File** với samples/trivy_sample.json. Dữ liệu mẫu là giả lập. Dừng bằng Ctrl+C. Cấu hình mặc định lưu SQLite trong container. Xuất kết quả trước khi xóa hoặc tạo lại container.
+Choose a unique password of 12–128 characters at the prompt. Visit http://127.0.0.1:5173 and sign in. Create the first account only once. Use docker compose down to stop. Keep the named volume.
 
-Nếu nâng cấp từ bản cũ, bỏ dòng KNOWLEDGE_BASE_DIR=backend/data/knowledge_base trong .env để dùng đường dẫn tự động. Không đưa .env hoặc dữ liệu thật lên GitHub.
+## Quick check
 
-## Cách đọc bảng CVE
+1. Select Analyze, choose Trivy JSON and run the analysis offline. Create a project and save the report.
+2. Add an asset. Link it to the saved analysis in Remediation and assign an owner and due date.
+3. Reopen Overview, export a report or ask Copilot about the saved risk. Copilot is a read-only local retrieval tool with session history. Model augmentation is separately available under Analyze.
+4. KEV and EPSS are optional. The lookup sends up to 50 CVE IDs to FIRST and retrieves the public KEV catalog. Intelligence sends a single CVE ID to NVD. Enabling an external LLM can transmit report excerpts and retrieved context. Review all suggestions before acting.
 
-- Offline là mặc định. Chọn Online CVE review trước khi phân tích để gửi tối đa 50 mã CVE duy nhất đầu tiên tới FIRST EPSS và tải danh mục CISA KEV từ GitHub. Cache KEV theo giờ UTC trong tiến trình. Không gửi văn bản báo cáo qua hai truy vấn này. Tùy chọn LLM hoạt động riêng và có thể gửi nội dung đến nhà cung cấp đã cấu hình.
-- Urgent khi có trong KEV. Elevated khi EPSS từ 10% trở lên và chưa có xác nhận KEV dương tính. Verify khi còn thiếu dữ liệu. Standard khi không có trong danh mục đã tải và EPSS dưới 10%. Đây là quy tắc minh họa của dự án. Kiểm tra ngày nguồn, phiên bản và mức phơi nhiễm trước khi quyết định.
-- Bảng chỉ phản ánh mã được nhắc tới trong văn bản đã phân tích. Không tự xác nhận tài sản bị ảnh hưởng. Điểm rủi ro và SLA của toàn báo cáo giữ nguyên. Xem metadata.intelligence trong JSON và bảng trong Markdown.
-- API: POST /api/analyze dùng trường JSON online_intel. POST /api/analyze-file dùng query online_intel=true. Mặc định false. Để thử offline, giữ cả hai tùy chọn LLM và online ở trạng thái tắt.
-- Tìm kiếm nội bộ kết hợp TF-IDF, BM25 và ưu tiên cụm từ trong tiêu đề. LLM chỉ bổ sung gợi ý dạng văn bản. Findings, bằng chứng và điểm rủi ro do bộ quy tắc quyết định. Luôn kiểm tra gợi ý trước khi sử dụng.
+## Access and storage
 
-## Kiểm thử
+- Admin manages users and reviews audit events. Analyst can run reviews and manage assets and tasks. Viewer can read shared team data and export summaries. No tenant isolation. Do not expose this prototype to the public.
+- JWT sessions last one hour and reset when the API process restarts. Run one worker. Sign-out clears browser memory. Rate limits are per process and client IP. Logs store operation metadata. Database records can contain confidential reports.
+- Native mode uses SQLite under backend/data by default. Set SENTINEL_DB to override it. Compose uses /state/sentinel.db. For PostgreSQL supply DATABASE_URL on the backend before starting it. A blank database gets the schema at startup. From backend, run python migrate_workspace.py PATH_TO_SNAPSHOT with DATABASE_URL set to an empty target to import a stopped v3 SQLite workspace. Accounts are separate. Retain your backup.
+- POST /api/login with name and password. Send the token in Authorization as Bearer followed by a space and the token. Use /docs for route schemas. CSV, JSON and PDF summaries contain the latest 200 saved analyses. PDF uses a basic Latin font.
 
-Dùng Python 3.11 trong môi trường ảo và Node 22.12+ hoặc 24. Xem README.md để chạy thủ công.
+## Reproducible checks
 
-```powershell
-cd backend
-python -m pip install -r requirements-test.txt
-python -m unittest discover -s tests
-python run_benchmark.py
-cd ../frontend
-npm ci
-npm run build
+From backend use Python 3.11 or 3.12. Install requirements-test.txt then run python -m unittest discover -s tests and python run_benchmark.py. Tests create disposable SQLite data. Only set TEST_DATABASE_URL for a disposable PostgreSQL database. For a browser check install Playwright and its Chromium browser, start the app on the default ports with a disposable tester admin, provide TEST_PASS in the process environment and run python e2e.py from the repository root.
+
+## Offline ML experiment
+
+Install requirements-ml.txt separately and run python train_priority.py --smoke. To compare models use python train_priority.py private/training.csv. Provide at least 50 analyst-labelled decisions in chronological order using these columns.
+
+```csv
+cvss,epss,kev,criticality,exposed,patch_available,age_days,urgent
 ```
 
-Đã thử trên môi trường Python có sẵn, Node 24, Chromium và dữ liệu API mô phỏng. Chưa xác nhận truy vấn trực tiếp thành công, Docker hoặc LLM thật. Benchmark cũ chỉ đo phân loại và mức độ nghiêm trọng, chưa đánh giá chất lượng xếp hạng CVE. Bản này dùng cục bộ. Giữ cổng localhost và không công khai dịch vụ.
+Use only evidence available at decision time. CVSS is 0–10, EPSS is 0–1, criticality is 1–5, age is nonnegative and flags are binary. Deduplicate cases before splitting. Both labels must occur in each partition. Last 20% held out. Compares logistic regression, random forest and XGBoost with TreeSHAP contributions for XGBoost. No real labels or trained models ship with this release. Dashboard priorities remain rule-based.

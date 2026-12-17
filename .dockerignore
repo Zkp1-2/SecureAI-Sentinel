@@ -1,0 +1,10 @@
+.git
+.env*
+**/.env*
+**/node_modules
+**/dist
+**/__pycache__
+**/*.db*
+**/*.sqlite*
+**/private
+**/training.csv

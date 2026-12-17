@@ -1,3 +1,4 @@
+import Console, { apiFetch } from "./Console";
 import ReviewQueue from "./ReviewQueue";
 import React, { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -171,7 +172,7 @@ function App() {
     setResult(null);
     setTicket(null);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/analyze`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/analyze`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title, text, online_intel: onlineIntel, use_llm: useLLM }),
@@ -201,7 +202,7 @@ function App() {
     try {
       const form = new FormData();
       form.append('file', file);
-      const response = await fetch(`${API_BASE_URL}/api/analyze-file?online_intel=${onlineIntel}&use_llm=${useLLM}`, { method: "POST", body: form });
+      const response = await apiFetch(`${API_BASE_URL}/api/analyze-file?online_intel=${onlineIntel}&use_llm=${useLLM}`, { method: "POST", body: form });
       if (!response.ok) {
         const payload = await response.json();
         throw new Error(payload.detail || 'File analysis failed');
@@ -224,7 +225,7 @@ function App() {
     setBenchmarkLoading(true);
     setError('');
     try {
-      const response = await fetch(`${API_BASE_URL}/api/benchmark?use_llm=${useLLM}`);
+      const response = await apiFetch(`${API_BASE_URL}/api/benchmark?use_llm=${useLLM}`);
       if (!response.ok) throw new Error('Benchmark failed');
       setBenchmark(await response.json());
     } catch (err) {
@@ -236,7 +237,7 @@ function App() {
 
   async function loadProjects() {
     setSaveMessage('');
-    const response = await fetch(`${API_BASE_URL}/api/projects`);
+    const response = await apiFetch(`${API_BASE_URL}/api/projects`);
     if (response.ok) {
       const data = await response.json();
       setProjects(data);
@@ -248,7 +249,7 @@ function App() {
 
   async function createProject() {
     setSaveMessage('');
-    const response = await fetch(`${API_BASE_URL}/api/projects`, {
+    const response = await apiFetch(`${API_BASE_URL}/api/projects`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: projectName, description: 'Created from SecureAI Sentinel dashboard' }),
@@ -263,7 +264,7 @@ function App() {
 
   async function saveCurrentAnalysis() {
     if (!result || !selectedProjectId) return setSaveMessage('Select or create a project first.');
-    const response = await fetch(`${API_BASE_URL}/api/analyses`, {
+    const response = await apiFetch(`${API_BASE_URL}/api/analyses`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ project_id: Number(selectedProjectId), analysis: result }),
@@ -279,7 +280,7 @@ function App() {
     if (!projectId) return setSaveMessage('Select a project before loading analyses.');
     setHistoryLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/analyses?project_id=${projectId}`);
+      const response = await apiFetch(`${API_BASE_URL}/api/analyses?project_id=${projectId}`);
       if (!response.ok) throw new Error('Could not load saved analyses.');
       const data = await response.json();
       setAnalysisHistory(data);
@@ -295,7 +296,7 @@ function App() {
     if (!analysisId) return;
     setSaveMessage('');
     setStatusMessage('');
-    const response = await fetch(`${API_BASE_URL}/api/analyses/${analysisId}`);
+    const response = await apiFetch(`${API_BASE_URL}/api/analyses/${analysisId}`);
     if (!response.ok) return setSaveMessage('Could not open saved analysis.');
     const data = await response.json();
     setResult(data);
@@ -312,7 +313,7 @@ function App() {
       setStatusMessage('Save the current analysis before changing finding status.');
       return;
     }
-    const response = await fetch(`${API_BASE_URL}/api/findings/status`, {
+    const response = await apiFetch(`${API_BASE_URL}/api/findings/status`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ analysis_id: Number(savedAnalysisId), finding_index: findingIndex, status, owner: statusOwner }),
@@ -331,7 +332,7 @@ function App() {
 
   async function createTicket(findingIndex = 0) {
     if (!result) return;
-    const response = await fetch(`${API_BASE_URL}/api/tickets/remediation`, {
+    const response = await apiFetch(`${API_BASE_URL}/api/tickets/remediation`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ analysis: result, finding_index: findingIndex, owner: 'Security Team', due_days: result.risk.severity === 'Critical' ? 3 : 7 }),
@@ -358,7 +359,7 @@ function App() {
             <h1>SecureAI Sentinel</h1>
           </div>
           <div className="topbar-actions">
-            <span className="top-pill">v3.3.0</span>
+            <span className="top-pill">v4.0.0-rc1</span>
             <span className="top-pill">FastAPI · React</span>
           </div>
         </header>
@@ -372,7 +373,7 @@ function App() {
             </div>
           </div>
           <div className="hero-badges">
-            <span>Scanner Parsers</span><span>Local RAG</span><span>Multi-Agent</span><span>CVSS-style Risk</span><span>Ticket Export</span><span>SQLite Workspace</span>
+            <span>Scanner Parsers</span><span>Local RAG</span><span>Multi-Agent</span><span>CVSS-style Risk</span><span>Ticket Export</span><span>Team Workspace</span>
           </div>
         </section>
 
@@ -598,4 +599,4 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('root')).render(<App />);
+createRoot(document.getElementById('root')).render(<Console><App /></Console>);

@@ -1,13 +1,13 @@
+from support import session
 from unittest import TestCase
 from unittest.mock import patch, Mock
 from pathlib import Path
-from fastapi.testclient import TestClient
-from app.main import app, orchestrator
+from app.main import orchestrator
 from app.services import intelligence as intel
 
 A, B = "CVE-2024-12345", "CVE-2024-67890"
 TEXT = f"Dependency review for {A.lower()}, {A} and {B}."
-client = TestClient(app)
+client = session("analyst")
 
 
 class ReviewTests(TestCase):

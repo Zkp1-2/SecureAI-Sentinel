@@ -3,6 +3,8 @@ from __future__ import annotations
 from typing import List
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from app.evaluation.benchmark import run_benchmark
 from app.rag.knowledge_base import LocalRAGKnowledgeBase
@@ -19,6 +21,7 @@ from app.schemas.analysis import (
     SavedAnalysisResponse,
 )
 from app.services.orchestrator import SecurityAnalysisOrchestrator
+from app.services import access, operations
 from app.services.storage import StorageService
 from app.services.tickets import build_remediation_ticket
 from app.utils.file_parser import parse_uploaded_file
@@ -26,8 +29,11 @@ from app.utils.file_parser import parse_uploaded_file
 app = FastAPI(
     title="SecureAI Sentinel API",
     description="Practical Multi-Agent AI Vulnerability Triage Platform with local RAG, scanner parsing, CVSS-style scoring, ticket export, and workspace storage.",
-    version="3.3.0",
+    version="4.0.0-rc1",
 )
+
+storage = StorageService()
+access.install(app, storage)
 
 app.add_middleware(
     CORSMiddleware,
@@ -38,7 +44,7 @@ app.add_middleware(
 )
 
 orchestrator = SecurityAnalysisOrchestrator()
-storage = StorageService()
+operations.install(app, storage, orchestrator)
 
 
 @app.get("/")
@@ -46,7 +52,7 @@ def root():
     return {
         "project": "SecureAI Sentinel",
         "status": "running",
-        "version": "v3.3.0",
+        "version": "v4.0.0-rc1",
         "features": [
             "multi-agent",
             "local-rag",
@@ -62,7 +68,7 @@ def root():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "version": "3.3.0"}
+    return {"status": "ok", "version": "4.0.0-rc1"}
 
 
 @app.post("/api/analyze", response_model=AnalysisResponse)
@@ -80,7 +86,9 @@ def analyze(request: AnalysisRequest):
 async def analyze_file(online_intel: bool = False, file: UploadFile = File(...), use_llm: bool | None = None):
     if not file.filename:
         raise HTTPException(status_code=400, detail="Missing filename")
-    raw = await file.read()
+    raw = await file.read(10_485_761)
+    if len(raw) > 10_485_760:
+        raise HTTPException(413, "File exceeds 10 MiB")
     try:
         parsed = parse_uploaded_file(file.filename, raw)
     except ValueError as exc:
@@ -147,3 +155,9 @@ def remediation_ticket(request: RemediationTicketRequest):
         return build_remediation_ticket(request.analysis, request.finding_index, request.owner, request.due_days)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request, exc):
+    # Avoid reflecting invalid secrets, scan contents or tokens to clients.
+    return JSONResponse({"detail": "Invalid input. Check field values and length."}, status_code=422)

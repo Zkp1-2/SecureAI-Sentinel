@@ -102,7 +102,7 @@ class SecurityAnalysisOrchestrator:
             evaluation=evaluation,
             traces=traces,
             metadata={
-                "version": "v3.3.0",
+                "version": "v4.0.0-rc1",
                 "intelligence": intel,
                 "analysis_time_utc": datetime.now(timezone.utc).isoformat(),
                 "pipeline": [trace.agent for trace in traces],
