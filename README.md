@@ -1,12 +1,12 @@
 # SecureAI Sentinel
 
-**v3.3.0** · [Quick start and release notes](START-HERE.md) · Optional CVE review queue, hybrid lexical retrieval and deterministic risk protection.
+**v4.0.0-rc1** · [Start here](START-HERE.md) · Sign-in, shared asset inventory, remediation tasks, reports and offline ML experiments.
 
 **SecureAI Sentinel** is an AI-assisted vulnerability triage and remediation platform built with **FastAPI**, **React**, local RAG, scanner report parsers, CVSS-style risk scoring, workspace storage, and remediation ticket export.
 
 It converts raw vulnerability descriptions and scanner outputs into structured security findings, risk scores, attack paths, mitigation plans, analyst workflow statuses, and exportable security reports.
 
-> **Status:** Stable practical portfolio version. This is an AI-assisted security triage prototype, not a replacement for qualified security review.
+> **Status:** Local release candidate. Screenshots below show the earlier analysis workspace. This is an AI-assisted security triage prototype, not a replacement for qualified security review.
 
 ---
 
@@ -171,20 +171,12 @@ cd backend
 python -m venv .venv
 ```
 
-On **Windows PowerShell**:
-
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
-```
-
-If activation fails on Windows, run directly through the virtual environment:
+On Windows, create your first account once.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+.\.venv\Scripts\python.exe create_user.py admin admin
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000
 ```
 
 On **macOS/Linux**:
@@ -192,6 +184,7 @@ On **macOS/Linux**:
 ```bash
 source .venv/bin/activate
 pip install -r requirements.txt
+python create_user.py admin admin
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -222,7 +215,9 @@ http://127.0.0.1:5173
 ## Docker Compose
 
 ```bash
-docker compose up --build
+[ -f .env ] || cp .env.example .env
+docker compose up -d --build
+docker compose exec backend python create_user.py admin admin
 ```
 
 Backend: `http://127.0.0.1:8000`  

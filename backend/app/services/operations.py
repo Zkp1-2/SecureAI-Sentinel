@@ -1,0 +1,200 @@
+import csv
+import io
+import textwrap
+from datetime import date
+from typing import Literal
+
+import requests
+from fastapi import HTTPException, Response, Query
+from pydantic import BaseModel, Field
+from reportlab.pdfgen import canvas
+
+from app.services.access import Login, hasher
+
+
+class Account(Login):
+    role: Literal["viewer", "analyst", "admin"]
+
+
+class Asset(BaseModel):
+    name: str = Field(min_length=2, max_length=100, pattern=r".*\S.*")
+    criticality: int = Field(ge=1, le=5)
+    exposed: bool
+
+
+class Task(BaseModel):
+    asset_id: int
+    analysis_id: int
+    owner: str = Field(min_length=1, max_length=80)
+    due: date
+
+
+class Question(BaseModel):
+    analysis_id: int
+    question: str = Field(min_length=2, max_length=400)
+
+
+def install(app, storage, pipeline):
+    def rows(sql, params=()):
+        with storage._connect() as db:
+            return [dict(r) for r in db.execute(sql, params)]
+
+    def case(number):
+        try:
+            return storage.get_analysis_payload(number)
+        except ValueError:
+            raise HTTPException(404, "Unknown analysis")
+
+    @app.get("/api/users")
+    def users():
+        return rows("SELECT name,role FROM users ORDER BY name")
+
+    @app.post("/api/users")
+    def add_user(data: Account):
+        if not rows(
+            "INSERT INTO users(name,role,digest) VALUES(?,?,?) ON CONFLICT DO NOTHING RETURNING name",
+            (data.name, data.role, hasher.hash(data.password.get_secret_value())),
+        ):
+            raise HTTPException(409, "Account exists")
+        return {"name": data.name}
+
+    @app.get("/api/events")
+    def events():
+        return rows("SELECT * FROM events ORDER BY id DESC LIMIT 100")
+
+    @app.get("/api/assets")
+    def assets():
+        return rows("SELECT * FROM assets ORDER BY criticality DESC,name")
+
+    @app.post("/api/assets")
+    def add_asset(data: Asset):
+        saved = rows(
+            "INSERT INTO assets(name,criticality,exposed) VALUES(?,?,?) ON CONFLICT DO NOTHING RETURNING id",
+            (data.name.strip(), data.criticality, int(data.exposed)),
+        )
+        if not saved:
+            raise HTTPException(409, "Asset exists")
+        return saved[0]
+
+    @app.post("/api/tasks")
+    def add_task(data: Task):
+        case(data.analysis_id)
+        if not rows("SELECT id FROM assets WHERE id=?", (data.asset_id,)):
+            raise HTTPException(404, "Unknown asset")
+        return rows(
+            "INSERT INTO tasks(asset_id,analysis_id,owner,due,state) VALUES(?,?,?,?,?) RETURNING id",
+            (data.asset_id, data.analysis_id, data.owner, data.due.isoformat(), "Open"),
+        )[0]
+
+    @app.patch("/api/tasks/{number}")
+    def change(number: int, state: Literal["Open", "In progress", "Fixed"]):
+        result = rows(
+            "UPDATE tasks SET state=? WHERE id=? RETURNING id,state", (state, number)
+        )
+        if not result:
+            raise HTTPException(404, "Unknown task")
+        return result[0]
+
+    @app.get("/api/tasks")
+    def tasks():
+        result = rows("""SELECT t.*,a.name,a.criticality,a.exposed,r.title,r.score FROM tasks t
+                      JOIN assets a ON a.id=t.asset_id JOIN analyses r ON r.id=t.analysis_id
+                      ORDER BY t.due,t.id""")
+        for t in result:
+            t["overdue"] = t["state"] != "Fixed" and t["due"] < date.today().isoformat()
+        return result
+
+    @app.post("/api/copilot")
+    def answer(data: Question):
+        item = case(data.analysis_id)
+        # Only read tools. No model-generated action, SQL, or network request.
+        hits = pipeline.knowledge_base.search(
+            data.question + " " + item["title"], top_k=3
+        )
+        q = data.question.lower()
+        if any(
+            word in q for word in ("fix", "action", "repair", "mitigat", "khắc phục")
+        ):
+            reply = " ".join(item["defenses"][:3])
+        elif any(word in q for word in ("risk", "score", "priority", "rủi ro")):
+            reply = item["risk"]["rationale"]
+        else:
+            reply = (
+                hits[0]["content"]
+                if hits
+                else "Insufficient evidence. Review the saved report."
+            )
+        return {
+            "answer": reply,
+            "sources": [h["source"] + " / " + h["section"] for h in hits],
+        }
+
+    @app.post("/api/enrich")
+    def nvd(cve: str = Query(pattern=r"^CVE-[0-9]{4}-[0-9]{4,12}$")):
+        try:
+            response = requests.get(
+                "https://services.nvd.nist.gov/rest/json/cves/2.0",
+                params={"cveId": cve},
+                timeout=(3, 6),
+            )
+            response.raise_for_status()
+            found = response.json()["vulnerabilities"]
+            if not found:
+                raise HTTPException(404, "No NVD record")
+            item = found[0]["cve"]
+            if item["id"] != cve:
+                raise ValueError
+            metrics = item.get("metrics", {})
+            for key in (
+                "cvssMetricV40",
+                "cvssMetricV31",
+                "cvssMetricV30",
+                "cvssMetricV2",
+            ):
+                if metrics.get(key):
+                    metric = metrics[key][0]["cvssData"]
+                    return {
+                        "id": cve,
+                        "version": metric["version"],
+                        "score": metric["baseScore"],
+                    }
+            return {"id": cve, "score": None}
+        except (requests.RequestException, ValueError, KeyError, IndexError, TypeError):
+            raise HTTPException(503, "NVD unavailable")
+
+    @app.get("/api/reports/{kind}")
+    def report(kind: Literal["csv", "pdf", "json"]):
+        data = storage.list_analyses()
+        if kind == "json":
+            return data
+        headers = {"Content-Disposition": f'attachment; filename="analyses.{kind}"'}
+        if kind == "csv":
+            buf = io.StringIO()
+            writer = csv.writer(buf)
+            writer.writerow(["ID", "Title", "Severity", "Score", "Created"])
+            for r in data:
+                title = r["title"]
+                if title.lstrip().startswith(("=", "+", "-", "@")):
+                    title = "'" + title
+                writer.writerow(
+                    [r["id"], title, r["severity"], r["score"], r["created_at"]]
+                )
+            return Response(buf.getvalue(), media_type="text/csv", headers=headers)
+        stream = io.BytesIO()
+        pdf = canvas.Canvas(stream, pagesize=(595, 842))
+        pdf.drawString(36, 798, "SecureAI Sentinel / Latest saved analyses")
+        y = 760
+        for r in data:
+            for line in textwrap.wrap(
+                f"#{r['id']}   {r['severity']}   {r['score']}/100    {r['title'][:160]}",
+                65,
+            ):
+                if y < 50:
+                    pdf.showPage()
+                    y = 790
+                pdf.drawString(36, y, line)
+                y -= 19
+        pdf.save()
+        return Response(
+            stream.getvalue(), media_type="application/pdf", headers=headers
+        )
