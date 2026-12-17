@@ -26,12 +26,12 @@ from app.utils.file_parser import parse_uploaded_file
 app = FastAPI(
     title="SecureAI Sentinel API",
     description="Practical Multi-Agent AI Vulnerability Triage Platform with local RAG, scanner parsing, CVSS-style scoring, ticket export, and workspace storage.",
-    version="3.2.5",
+    version="3.3.0",
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "*"],
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -46,7 +46,7 @@ def root():
     return {
         "project": "SecureAI Sentinel",
         "status": "running",
-        "version": "v3.2.5-ui-stable",
+        "version": "v3.3.0",
         "features": [
             "multi-agent",
             "local-rag",
@@ -62,7 +62,7 @@ def root():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "version": "3.2.5"}
+    return {"status": "ok", "version": "3.3.0"}
 
 
 @app.post("/api/analyze", response_model=AnalysisResponse)
@@ -71,12 +71,13 @@ def analyze(request: AnalysisRequest):
         title=request.title or "Untitled Security Case",
         text=request.text,
         use_llm=request.use_llm,
+        online_intel=request.online_intel,
         source_metadata={"parser": "manual-text"},
     )
 
 
 @app.post("/api/analyze-file", response_model=AnalysisResponse)
-async def analyze_file(file: UploadFile = File(...), use_llm: bool | None = None):
+async def analyze_file(online_intel: bool = False, file: UploadFile = File(...), use_llm: bool | None = None):
     if not file.filename:
         raise HTTPException(status_code=400, detail="Missing filename")
     raw = await file.read()
@@ -86,7 +87,8 @@ async def analyze_file(file: UploadFile = File(...), use_llm: bool | None = None
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if len(parsed.text.strip()) < 20:
         raise HTTPException(status_code=400, detail="File content is too short for analysis")
-    return orchestrator.analyze(title=parsed.title, text=parsed.text, use_llm=use_llm, source_metadata=parsed.metadata)
+    from starlette.concurrency import run_in_threadpool
+    return await run_in_threadpool(orchestrator.analyze, online_intel=online_intel, title=parsed.title, text=parsed.text, use_llm=use_llm, source_metadata=parsed.metadata)
 
 
 @app.post("/api/knowledge/reload")

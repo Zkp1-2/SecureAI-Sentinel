@@ -1,5 +1,7 @@
 # SecureAI Sentinel
 
+**v3.3.0** · [Quick start and release notes](START-HERE.md) · Optional CVE review queue, hybrid lexical retrieval and deterministic risk protection.
+
 **SecureAI Sentinel** is an AI-assisted vulnerability triage and remediation platform built with **FastAPI**, **React**, local RAG, scanner report parsers, CVSS-style risk scoring, workspace storage, and remediation ticket export.
 
 It converts raw vulnerability descriptions and scanner outputs into structured security findings, risk scores, attack paths, mitigation plans, analyst workflow statuses, and exportable security reports.
@@ -115,7 +117,7 @@ samples/
 |---|---|
 | Backend | Python, FastAPI, Pydantic |
 | Frontend | React, Vite, CSS |
-| Retrieval | Local TF-IDF RAG with scikit-learn |
+| Retrieval | Local TF-IDF + BM25 RAG with scikit-learn |
 | Storage | SQLite |
 | Parsing | JSON, CSV, XML, PDF parser |
 | Optional LLM | OpenAI-compatible API or Ollama-compatible API |
@@ -205,7 +207,7 @@ Open a second terminal:
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 

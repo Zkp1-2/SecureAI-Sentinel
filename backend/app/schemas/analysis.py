@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 
 class AnalysisRequest(BaseModel):
+    online_intel: bool = False
     title: Optional[str] = Field(default="Untitled Security Case")
     text: str = Field(..., min_length=20)
     use_llm: Optional[bool] = Field(default=None, description="Override USE_LLM from environment for this request")

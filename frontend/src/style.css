@@ -711,3 +711,14 @@ pre {
     grid-template-columns: 1fr !important;
   }
 }
+
+.review-queue {grid-column:1/-1; min-width:0; padding:20px; border:1px solid #334760; border-radius:16px; background:#101d31; color:#edf5ff}
+.review-queue h3 {margin:0 0 8px}
+.review-queue small {color:#aec3db}
+.review-scroll {overflow-x:auto; margin:14px 0}
+.review-scroll table {width:100%; text-align:left; white-space:nowrap; border-collapse:collapse; font-size:14px}
+.review-scroll th,.review-scroll td {padding:12px 14px 12px 0; border-bottom:1px solid #30405a}
+.review-scroll th {color:#a6c5eb; font-size:12px}
+.review-scroll b {color:#92ccff}
+.review-scroll [data-tier="0"] {color:#ff9c99}
+.review-scroll [data-tier="1"] {color:#ffd186}

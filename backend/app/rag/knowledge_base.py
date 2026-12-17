@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections import Counter
+from math import log
 import os
 import re
 from pathlib import Path
@@ -15,7 +17,7 @@ DEFAULT_KB_DIR = Path(__file__).resolve().parents[2] / "data" / "knowledge_base"
 
 
 class LocalRAGKnowledgeBase:
-    """A lightweight local RAG layer using TF-IDF retrieval.
+    """A lightweight local RAG layer using TF-IDF and BM25 retrieval.
 
     This is intentionally local and deterministic so the project works without API keys.
     It can later be swapped with ChromaDB or FAISS without changing the API response shape.
@@ -48,7 +50,12 @@ class LocalRAGKnowledgeBase:
                     }
                 )
         if self.documents:
-            self.matrix = self.vectorizer.fit_transform([doc["content"] for doc in self.documents])
+            corpus = [doc["content"] for doc in self.documents]
+            self.matrix = self.vectorizer.fit_transform(corpus)
+            tokenize = self.vectorizer.build_analyzer()
+            self.counts = [Counter(tokenize(doc)) for doc in corpus]
+            self.df = Counter(term for counts in self.counts for term in counts)
+            self.mean_len = sum(sum(c.values()) for c in self.counts) / len(corpus)
         else:
             self.matrix = None
 
@@ -69,6 +76,19 @@ class LocalRAGKnowledgeBase:
             return []
         query_vec = self.vectorizer.transform([clean_text(query)])
         scores = cosine_similarity(query_vec, self.matrix)[0]
+        # Complement cosine similarity with length-normalized lexical matching.
+        terms = set(self.vectorizer.build_analyzer()(query)) & self.df.keys()
+        n = len(self.documents)
+        idf = {t: log(1 + (n - self.df[t] + .5) / (self.df[t] + .5)) for t in terms}
+        bm25 = []
+        for counts in self.counts:
+            norm = 1.2 * (.25 + .75 * sum(counts.values()) / self.mean_len)
+            bm25.append(sum(weight * counts[t] * 2.2 / (counts[t] + norm)
+                            for t, weight in idf.items()))
+        for i, value in enumerate(bm25):
+            scores[i] = .7 * scores[i] + .3 * value / (value + 3)
+            if len(query.strip()) >= 4 and query.strip().casefold() in self.documents[i]["section"].casefold():
+                scores[i] = min(1.0, scores[i] + .25)
         ranked = sorted(enumerate(scores), key=lambda pair: pair[1], reverse=True)[:top_k]
         results: List[Dict[str, object]] = []
         for idx, score in ranked:
@@ -80,7 +100,7 @@ class LocalRAGKnowledgeBase:
                     "source": doc["source"],
                     "section": doc["section"],
                     "score": round(float(score), 4),
-                    "content": safe_excerpt(doc["content"], 420),
+                    "content": safe_excerpt(doc["content"], max_chars=420),
                 }
             )
         return results

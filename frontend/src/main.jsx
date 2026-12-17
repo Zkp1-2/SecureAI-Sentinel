@@ -1,3 +1,4 @@
+import ReviewQueue from "./ReviewQueue";
 import React, { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -127,6 +128,7 @@ function App() {
   const [benchmarkLoading, setBenchmarkLoading] = useState(false);
   const [fileLoading, setFileLoading] = useState(false);
   const [error, setError] = useState('');
+  const [onlineIntel, setOnlineIntel] = useState(false);
   const [useLLM, setUseLLM] = useState(false);
   const [ticket, setTicket] = useState(null);
   const [projects, setProjects] = useState([]);
@@ -172,7 +174,7 @@ function App() {
       const response = await fetch(`${API_BASE_URL}/api/analyze`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, text, use_llm: useLLM }),
+        body: JSON.stringify({ title, text, online_intel: onlineIntel, use_llm: useLLM }),
       });
       if (!response.ok) {
         const payload = await response.json();
@@ -199,7 +201,7 @@ function App() {
     try {
       const form = new FormData();
       form.append('file', file);
-      const response = await fetch(`${API_BASE_URL}/api/analyze-file?use_llm=${useLLM}`, { method: 'POST', body: form });
+      const response = await fetch(`${API_BASE_URL}/api/analyze-file?online_intel=${onlineIntel}&use_llm=${useLLM}`, { method: "POST", body: form });
       if (!response.ok) {
         const payload = await response.json();
         throw new Error(payload.detail || 'File analysis failed');
@@ -356,7 +358,7 @@ function App() {
             <h1>SecureAI Sentinel</h1>
           </div>
           <div className="topbar-actions">
-            <span className="top-pill">V3.2.7 Balanced UI</span>
+            <span className="top-pill">v3.3.0</span>
             <span className="top-pill">FastAPI · React</span>
           </div>
         </header>
@@ -394,6 +396,7 @@ function App() {
               </div>
               <label className="toggle"><input type="checkbox" checked={useLLM} onChange={(e) => setUseLLM(e.target.checked)} /> Use LLM</label>
             </div>
+            <label className="toggle"><input type="checkbox" checked={onlineIntel} onChange={e => setOnlineIntel(e.target.checked)} /> Online CVE review · Send up to 50 CVE IDs to FIRST and fetch CISA KEV from GitHub</label>
             <label>Case title</label>
             <input value={title} onChange={(e) => setTitle(e.target.value)} />
             <label>Vulnerability description / security report / extracted file preview</label>
@@ -465,6 +468,7 @@ function App() {
 
         {result && (
           <div className="results">
+            <ReviewQueue info={result.metadata?.intelligence} />
             <div id="findings-section" className="scroll-anchor wide-wrapper"><Card icon={<Shield size={20} />} title="Detected Findings" wide>
               <div className="status-owner-row"><label>Finding owner</label><input value={statusOwner} onChange={(e) => setStatusOwner(e.target.value)} /></div>
               {statusMessage && <p className="source-note">{statusMessage}</p>}
