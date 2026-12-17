@@ -50,6 +50,11 @@ class StorageService:
                 CREATE TABLE IF NOT EXISTS tasks (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, analysis_id INTEGER REFERENCES analyses(id),
                     asset_id INTEGER REFERENCES assets(id), owner TEXT, due TEXT, state TEXT);
+                CREATE TABLE IF NOT EXISTS decisions (
+                    analysis_id INTEGER PRIMARY KEY REFERENCES analyses(id),
+                    recorded TEXT NOT NULL, cvss REAL NOT NULL, epss REAL NOT NULL,
+                    kev INTEGER NOT NULL, criticality INTEGER NOT NULL, exposed INTEGER NOT NULL,
+                    patch_available INTEGER NOT NULL, age_days INTEGER NOT NULL, urgent INTEGER NOT NULL);
                 CREATE TABLE IF NOT EXISTS finding_status (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     analysis_id INTEGER NOT NULL,

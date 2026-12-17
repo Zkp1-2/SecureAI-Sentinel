@@ -10,6 +10,9 @@ from pydantic import BaseModel, Field
 from reportlab.pdfgen import canvas
 
 from app.services.access import Login, hasher
+from app.services.intent_guard import inspect_intent
+from app.rag import hybrid
+from app.services.decisions import install_decisions
 
 
 class Account(Login):
@@ -30,6 +33,7 @@ class Task(BaseModel):
 
 
 class Question(BaseModel):
+    local_ai: bool = False
     analysis_id: int
     question: str = Field(min_length=2, max_length=400)
 
@@ -44,6 +48,8 @@ def install(app, storage, pipeline):
             return storage.get_analysis_payload(number)
         except ValueError:
             raise HTTPException(404, "Unknown analysis")
+
+    install_decisions(app, storage, case)
 
     @app.get("/api/users")
     def users():
@@ -107,16 +113,21 @@ def install(app, storage, pipeline):
     @app.post("/api/copilot")
     def answer(data: Question):
         item = case(data.analysis_id)
-        # Only read tools. No model-generated action, SQL, or network request.
-        hits = pipeline.knowledge_base.search(
-            data.question + " " + item["title"], top_k=3
-        )
+        guard = inspect_intent(data.question, question=True)
+        if guard:
+            return {"answer": "Read-only review only. Ask about evidence, risk or mitigation.",
+                    "sources": [], "mode": "blocked", "retrieval": "none", "intent_guard": guard}
+        kb = pipeline.knowledge_base
+        labels = [f["category"] for f in item["findings"][:5]]
+        categories = " ".join(labels)
+        query = data.question + " " + categories + " " + item["title"][:180]
+        hits = kb.search(query, top_k=9)
         q = data.question.lower()
-        if any(
-            word in q for word in ("fix", "action", "repair", "mitigat", "khắc phục")
-        ):
+        wants_fix = any(word in q for word in ("fix", "action", "repair", "mitigat", "khắc phục"))
+        wants_risk = any(word in q for word in ("risk", "score", "priority", "rủi ro"))
+        if wants_fix:
             reply = " ".join(item["defenses"][:3])
-        elif any(word in q for word in ("risk", "score", "priority", "rủi ro")):
+        elif wants_risk:
             reply = item["risk"]["rationale"]
         else:
             reply = (
@@ -124,9 +135,30 @@ def install(app, storage, pipeline):
                 if hits
                 else "Insufficient evidence. Review the saved report."
             )
+        guard = inspect_intent(query) or inspect_intent(reply) or item.get("metadata", {}).get("intent_guard")
+        if guard == "allow":
+            guard = None
+        mode, retrieval = "rules", "lexical"
+        if data.local_ai and not guard:
+            hits, retrieval = kb.hybrid.search(query, hits)
+            hits = hybrid.focus(hits, labels)
+            if not wants_fix and not wants_risk:
+                reply = hits[0]["content"] if hits else "Insufficient evidence. Review the saved report."
+            guard = inspect_intent(" ".join(h["content"] for h in hits))
+            if not guard:
+                try:
+                    suggestion = hybrid.generate(data.question, categories + ". " + reply, hits)
+                    guard = inspect_intent(suggestion)
+                    if not guard:
+                        reply, mode = suggestion, hybrid.CHAT_MODEL
+                except hybrid.ERRORS:
+                    mode = "rules fallback"
         return {
+            "intent_guard": guard or "allow",
+            "mode": mode,
+            "retrieval": retrieval,
             "answer": reply,
-            "sources": [h["source"] + " / " + h["section"] for h in hits],
+            "sources": [h["source"] + " / " + h["section"] for h in hits[:3]],
         }
 
     @app.post("/api/enrich")

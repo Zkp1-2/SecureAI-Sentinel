@@ -22,7 +22,7 @@ class LLMClient:
     def __init__(self) -> None:
         self.provider = os.getenv("LLM_PROVIDER", "rule").lower().strip()
         self.openai_model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
-        self.ollama_model = os.getenv("OLLAMA_MODEL", "llama3.1:8b")
+        self.ollama_model = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
         self.ollama_base_url = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
         self.timeout = int(os.getenv("LLM_TIMEOUT_SECONDS", "45"))
 
@@ -77,7 +77,7 @@ class LLMClient:
                     ],
                     "stream": False,
                     "format": "json",
-                    "options": {"temperature": 0.2},
+                    "options": {"temperature": 0.2, "num_ctx": 4096, "num_predict": 512},
                 },
                 timeout=self.timeout,
             )

@@ -1,0 +1,26 @@
+services:
+  backend:
+    environment:
+      LLM_PROVIDER: ollama
+      OLLAMA_MODEL: qwen2.5:3b
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      VECTOR_DATABASE_URL: postgresql://sentinel:${VECTOR_PASSWORD:?Set a random hexadecimal VECTOR_PASSWORD}@vectors:5432/sentinel
+    depends_on:
+      vectors:
+        condition: service_healthy
+  vectors:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: sentinel
+      POSTGRES_PASSWORD: ${VECTOR_PASSWORD:?Set VECTOR_PASSWORD}
+      POSTGRES_DB: sentinel
+    volumes:
+      - vector-data:/var/lib/postgresql/data
+      - ./backend/init_vectors.sql:/docker-entrypoint-initdb.d/10-vectors.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U sentinel -d sentinel"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  vector-data:
