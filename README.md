@@ -162,7 +162,6 @@ secureai-sentinel/
 ```bash
 git clone https://github.com/Zkp1-2/secureai-sentinel.git
 cd secureai-sentinel
-git switch feature/v4.0.0
 ```
 
 ### 2. Run the backend

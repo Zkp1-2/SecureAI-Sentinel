@@ -33,3 +33,10 @@ jobs:
       - run: |
           docker build -f frontend/Dockerfile -t sentinel-ui .
           docker build -f backend/Dockerfile -t sentinel-api .
+      - name: Check both container entrypoints
+        run: |
+          docker run -d --name api -p 127.0.0.1:8000:8000 sentinel-api
+          docker run -d --name ui -p 127.0.0.1:5173:5173 sentinel-ui
+          trap 'docker logs api; docker logs ui; docker rm -f api ui' EXIT
+          curl -fsS --retry 15 --retry-all-errors --retry-delay 2 http://127.0.0.1:8000/health | grep -q '"status":"ok"'
+          curl -fsS --retry 15 --retry-all-errors --retry-delay 2 http://127.0.0.1:5173/ | grep -q 'id="root"'
