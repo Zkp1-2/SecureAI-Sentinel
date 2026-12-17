@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import confusion_matrix, f1_score, recall_score, roc_auc_score
+from sklearn.metrics import confusion_matrix, f1_score, precision_score, recall_score, roc_auc_score
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -38,7 +38,7 @@ def compare(x, y):
     if min(len(set(y[:split])), len(set(y[split:]))) < 2:
         raise ValueError("Both classes required on each side of the time split")
     models = {
-        "logistic": make_pipeline(StandardScaler(), LogisticRegression(max_iter=500)),
+        "logistic": make_pipeline(StandardScaler(), LogisticRegression(max_iter=500, solver="liblinear")),
         "forest": RandomForestClassifier(n_estimators=100, random_state=42),
         "xgboost": XGBClassifier(
             n_estimators=60, max_depth=3, n_jobs=1, random_state=42
@@ -54,6 +54,7 @@ def compare(x, y):
         metrics[name] = dict(
             auroc=float(roc_auc_score(truth, scores)),
             f1=float(f1_score(truth, pred)),
+            precision=float(precision_score(truth, pred, zero_division=0)),
             recall=float(recall_score(truth, pred)),
             fpr=float(fp / (fp + tn)),
         )
