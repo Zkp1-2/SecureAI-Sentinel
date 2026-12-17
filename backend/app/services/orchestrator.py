@@ -72,7 +72,7 @@ class SecurityAnalysisOrchestrator:
             f"The analysis combines local RAG context, evidence references, CVSS-style scoring, and "
             f"{'LLM augmentation' if llm_result.enabled and llm_result.parsed_json else 'deterministic multi-agent rules'} for a reproducible security review."
         )
-        evaluation = self._evaluate(findings, retrieved, llm_result.enabled and llm_result.parsed_json)
+        evaluation = self._evaluate(findings, retrieved, bool(llm_result.enabled and llm_result.parsed_json))
         final_report = self.report_agent.write(
             title=title,
             summary=summary,

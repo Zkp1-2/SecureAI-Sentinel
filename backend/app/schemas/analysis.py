@@ -120,6 +120,12 @@ class BenchmarkResult(BaseModel):
 class BenchmarkResponse(BaseModel):
     total_cases: int
     average_category_recall: float
+    micro_category_precision: float
+    micro_category_recall: float
+    micro_category_f1: float
+    extra_categories: int
+    missed_categories: int
+    above_minimum_cases: int
     severity_pass_rate: float
     results: List[BenchmarkResult]
 

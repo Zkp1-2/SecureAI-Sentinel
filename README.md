@@ -143,16 +143,16 @@ The 10% threshold is a project setting in code. A CVE mention alone cannot estab
 
 ## Evaluation
 
-The [verified CI run](https://github.com/Zkp1-2/SecureAI-Sentinel/actions/runs/50061860901) covered Python 3.11, PostgreSQL 16, the frontend build and startup checks for both Docker containers. The table also includes separate local checks.
+The [RC1 CI run](https://github.com/Zkp1-2/SecureAI-Sentinel/actions/runs/50064499553) predates these changes. The following [local checks](docs/v4-local-qa.md) ran on Windows 11 with Docker Desktop and a separate Python 3.12 environment.
 
 | Check | Observed result |
 | --- | --- |
-| [API and workflow tests](backend/tests) | 10/10 passed on SQLite and the same 10/10 passed on PostgreSQL |
-| [Rule benchmark](experiments/benchmark_results.json) | 8 cases, mean category recall 1.00, minimum severity met in 8/8 |
-| [Chromium walkthrough](e2e.py) | Sign-in, asset creation, analysis, duplicate CVE handling and sign-out passed locally |
-| [Migration](backend/migrate_workspace.py) | Local check preserved a sample project and refused a second import into a populated target |
+| [API and workflow tests](backend/tests) | 18/18 passed on SQLite and 18/18 on PostgreSQL 16 |
+| [Rule benchmark](experiments/benchmark_results.json) | 8 cases, micro precision, recall and F1 of 1.00, minimum severity met in 8/8 |
+| [Browser walkthrough](e2e.py) | Chrome passed sign-in, asset creation, analysis, CVE deduplication, save, task creation, Copilot, exports and sign-out |
+| [Migration](backend/migrate_workspace.py) | Preserved a synthetic finding status, advanced the project sequence and refused a repeat import |
 
-The [eight fixtures](experiments/evaluation_cases.json) exercise known cases. Category recall measures how many expected categories were found. Extra categories do not reduce recall. A severity above the expected minimum also passes. These checks do not measure false positives, exact severity agreement or real-world performance.
+The [eight fixtures](experiments/evaluation_cases.json) exercise known cases. The benchmark counts unique categories per case and pools matches, extras and misses across cases for micro precision, recall and F1. The original mean recall weights cases equally. Two predictions exceeded their minimum severity. These thresholds cannot establish exact severity agreement. Estimating a real-world false-positive rate requires labelled negative examples.
 
 From the repository root, activate the backend environment and run the checks.
 
@@ -163,7 +163,7 @@ python -m unittest discover -s tests -v
 python run_benchmark.py
 ```
 
-For PostgreSQL tests, point `TEST_DATABASE_URL` at a disposable database. The [Windows test script](Test-Sentinel.ps1) builds both Docker images and runs the backend suite, benchmark and frontend build. The [CI workflow](.github/workflows/checks.yml) also checks both service endpoints. Windows Docker Desktop, live feeds and external LLM providers remain unverified in this release.
+For PostgreSQL tests, point `TEST_DATABASE_URL` at a disposable database. The [Windows test script](Test-Sentinel.ps1) builds both Docker images and runs the backend suite, benchmark and frontend build. The [CI workflow](.github/workflows/checks.yml) also checks both service endpoints and runs the browser walkthrough. Live feeds and successful model inference remain unverified.
 
 ### Offline priority research
 
@@ -180,5 +180,5 @@ The smoke check uses synthetic inputs and verifies execution only. To evaluate y
 ## Next steps
 
 - Evaluate priority ranking against time-stamped analyst decisions and report precision alongside recall.
-- Automate the browser walkthrough in CI and add a Windows Docker Desktop test.
+- Verify the updated browser workflow on a hosted runner and repeat Windows checks before tagging a release.
 - Evaluate role enforcement and data isolation before considering multi-team deployment.

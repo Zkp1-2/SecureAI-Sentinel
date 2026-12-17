@@ -61,7 +61,7 @@ class LLMClient:
             )
             response.raise_for_status()
             text = response.json()["choices"][0]["message"]["content"]
-            return LLMResult(enabled=True, provider="openai", model=self.openai_model, raw_text=text, parsed_json=self._parse_json(text))
+            return self._narrative(self.openai_model, text)
         except Exception as exc:  # noqa: BLE001
             return LLMResult(enabled=False, provider="openai", model=self.openai_model, error=str(exc))
 
@@ -83,9 +83,21 @@ class LLMClient:
             )
             response.raise_for_status()
             text = response.json().get("message", {}).get("content", "")
-            return LLMResult(enabled=True, provider="ollama", model=self.ollama_model, raw_text=text, parsed_json=self._parse_json(text))
+            return self._narrative(self.ollama_model, text)
         except Exception as exc:  # noqa: BLE001
             return LLMResult(enabled=False, provider="ollama", model=self.ollama_model, error=str(exc))
+
+    def _narrative(self, model: str, text: str) -> LLMResult:
+        parsed = self._parse_json(text) if isinstance(text, str) else None
+        if isinstance(parsed, dict):
+            valid = {}
+            for field in ("attack_path", "defenses", "executive_actions"):
+                items = parsed.get(field)
+                if isinstance(items, list) and items and all(isinstance(v, str) and v.strip() for v in items):
+                    valid[field] = items
+            if valid:
+                return LLMResult(True, self.provider, model, raw_text=text, parsed_json=valid)
+        return LLMResult(False, self.provider, model, error="Invalid model narrative. Using local rules.")
 
     @staticmethod
     def _parse_json(text: str) -> Dict[str, Any] | None:

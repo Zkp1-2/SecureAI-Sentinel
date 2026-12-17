@@ -1,6 +1,12 @@
 {
   "total_cases": 8,
   "average_category_recall": 1.0,
+  "micro_category_precision": 1.0,
+  "micro_category_recall": 1.0,
+  "micro_category_f1": 1.0,
+  "extra_categories": 0,
+  "missed_categories": 0,
+  "above_minimum_cases": 2,
   "severity_pass_rate": 1.0,
   "results": [
     {
