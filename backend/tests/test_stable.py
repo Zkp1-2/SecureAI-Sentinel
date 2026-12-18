@@ -16,6 +16,13 @@ class StableTests(TestCase):
         cls.analyst = session("analyst")
         cls.viewer = session("viewer")
 
+    def test_version_matches_health_schema_and_report(self):
+        version = self.viewer.get("/health").raise_for_status().json()["version"]
+        self.assertEqual(self.viewer.app.openapi()["info"]["version"], version)
+        self.assertEqual(self.viewer.get("/").json()["version"], f"v{version}")
+        result = orchestrator.analyze("QA", "Review outdated dependency CVE-2024-12345", False)
+        self.assertEqual(result.metadata["version"], f"v{version}")
+
     def test_restricted_actions(self):
         for path in ("analyze", "projects", "tasks", "copilot", "findings/status"):
             with self.subTest(path=path):

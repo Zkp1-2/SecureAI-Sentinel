@@ -1,6 +1,6 @@
-# Operations preview | 6.0.0-dev
+# Operations | 6.0.0
 
-The v6 branch extends the merged v5 preview. Back up the database, named volumes and private configuration before upgrading. The launcher retains the previous project naming convention so an existing installation can find its volumes. The changes add tables without rewriting old records.
+Back up the database, named volumes and private configuration before upgrading. The launcher retains the previous project naming convention so an existing installation can find its volumes. The changes add tables without rewriting old records.
 
 ## Team workspaces and access
 
@@ -44,10 +44,20 @@ Portfolio includes an interactive score histogram. The PDF summarizes the latest
 
 ## Verification on 18 December 2026
 
-- SQLite, PostgreSQL 16 and Docker SQLite each passed 38 tests. Migration retained status and sequence values and rejected repeated imports.
+- SQLite, PostgreSQL 16 and Docker SQLite each passed 40 tests. Migration retained status and sequence values and rejected repeated imports.
 - The test suite covers cross-workspace token rejection, session revocation, encrypted factor enrollment and replay rejection. All accounts and authenticator keys used for verification were disposable.
-- The eight existing rule fixtures passed. The synthetic ML check ran. The local v5 database contained zero labelled decisions, so no real analyst model was fitted.
-- Native Qwen and Nomic ran on the RTX 3070. Two English and two Vietnamese dependency questions passed the limited reference, identifier and score checks. This sample does not establish a general hallucination rate.
+- The eight existing rule fixtures passed. The synthetic ML check ran. No analyst-labelled dataset was used. The [separate KEV study](../experiments/deadline_metrics.json) reproduced the recorded metrics on the matching historical snapshot.
+- The native Ollama test used Qwen and Nomic on a Windows host with an RTX 3070 (8 GB). Two English and two Vietnamese dependency questions passed the limited reference, identifier and score checks. This sample does not establish a general hallucination rate.
 - Chrome exercised the AI overlay, pgvector, role-based pages, Vietnamese generation, chart filtering, Watch, label collection, exports and server sign-out. The local Prometheus collector fired SentinelPastDue for a synthetic overdue task.
 - A two-page synthetic PDF with Vietnamese titles was rendered and inspected. The frontend production build and Windows launcher configuration check passed.
 - Live external feeds, third-party alert delivery and production load have not been evaluated.
+
+### Restart and recovery check
+
+The first repeated run with automatic model placement failed the combined Qwen, pgvector and sources assertion while GPU memory was constrained. The check did not isolate the cause. A repeat with `SENTINEL_GPU_LAYERS=8` passed all three cycles on the same machine. The setting is optional. See [shared GPU memory](../START-HERE.md#when-gpu-memory-is-shared).
+
+1. In a disposable Compose project with the AI and monitoring overlays, run the [browser scenario](../e2e.py) with `TEST_LOCAL_AI=1`. Sign back in and save the API responses for assets, tasks, projects, analyses, Watch and learning.
+2. Issue 32 reads across assets, tasks, Watch and analyses with four workers. Compare each response with the initial snapshot. Repeat the offline dependency analysis five times and check that the score stays the same and the repeated CVE produces one row. Ask a Vietnamese risk question with local AI and verify the model, pgvector retrieval and references.
+3. Restart the backend after the first cycle. Recreate the Compose containers with their existing volumes after the second. At both boundaries the old token returned HTTP 401. After signing in again, the saved report and workspace records matched the original snapshot.
+
+Across 96 local reads the median was 15 ms and the 95th percentile was 31 ms. These timings exclude analysis and model inference. This small synthetic workload tests persistence and session behavior. It does not measure production capacity.

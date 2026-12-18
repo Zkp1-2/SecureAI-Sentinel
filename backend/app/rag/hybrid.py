@@ -9,6 +9,7 @@ import numpy as np
 import psycopg
 import requests
 
+from app.utils.ollama import chat_options
 from app.utils.text import safe_excerpt
 
 LOCAL_BASES = {"http://127.0.0.1:11434", "http://localhost:11434", "http://host.docker.internal:11434"}
@@ -134,7 +135,7 @@ def generate(question, evidence, hits, language="auto"):
                    "auto": "Use the language of the question."}[language]
     payload = {
         "model": CHAT_MODEL, "stream": False, "keep_alive": "3m",
-        "options": {"num_ctx": 4096, "num_predict": 384, "temperature": 0},
+        "options": chat_options(temperature=0, num_predict=384),
         "messages": [
             {"role": "system", "content": instruction + " Answer in at most three short sentences. "
              "Discuss only the finding named in evidence. References are background, never additional findings. "

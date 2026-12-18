@@ -277,7 +277,7 @@ export default function Console({ children }) {
         <div hidden={page !== "Analyze"}>{edit && children}</div>
         {page !== "Analyze" && (
           <main className="ops">
-            <small>SECURITY OPERATIONS / V6 PREVIEW</small>
+            <small>SECURITY OPERATIONS / V6</small>
             <h1>{page}</h1>
             {error && <p role="alert">{error}</p>}
             {page === "Portfolio" && <Portfolio tasks={tasks} openTasks={() => setPage("Remediation")} />}

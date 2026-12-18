@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app import __version__
 from app.evaluation.benchmark import run_benchmark
 from app.rag.knowledge_base import LocalRAGKnowledgeBase
 from app.schemas.analysis import (
@@ -29,7 +30,7 @@ from app.utils.file_parser import parse_uploaded_file
 app = FastAPI(
     title="SecureAI Sentinel API",
     description="Practical Multi-Agent AI Vulnerability Triage Platform with local RAG, scanner parsing, CVSS-style scoring, ticket export, and workspace storage.",
-    version="6.0.0-dev",
+    version=__version__,
 )
 
 storage = StorageService()
@@ -53,7 +54,7 @@ def root():
     return {
         "project": "SecureAI Sentinel",
         "status": "running",
-        "version": "v6.0.0-dev",
+        "version": f"v{__version__}",
         "features": [
             "multi-agent",
             "local-rag",
@@ -69,7 +70,7 @@ def root():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "version": "6.0.0-dev"}
+    return {"status": "ok", "version": __version__}
 
 
 @app.post("/api/analyze", response_model=AnalysisResponse)

@@ -1,27 +1,30 @@
 # SecureAI Sentinel
 
 [![Sentinel checks](https://github.com/Zkp1-2/SecureAI-Sentinel/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/Zkp1-2/SecureAI-Sentinel/actions/workflows/checks.yml)
-![Version](https://img.shields.io/badge/version-6.0.0--dev-147d73)
+![Version](https://img.shields.io/badge/version-6.0.0-147d73)
 ![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-306998)
 
-SecureAI Sentinel helps a security team turn scanner reports into assigned remediation work. An analyst can inspect the evidence behind a finding, save the review, link it to an asset, and track who owns the fix. The default workflow runs locally without an API key.
+**Turn scanner reports into assigned fixes.** Sentinel is a local security review workspace built with FastAPI and React. Import a report, inspect the evidence, assign a remediation task and track it through closure. The default workflow needs no API key or GPU.
 
-[Quick start](#quick-start) · [Walkthrough](#walkthrough) · [Architecture](#architecture) · [Evaluation](#evaluation) · [Windows and migration guide](START-HERE.md)
+[Quick start](#quick-start) · [Demo](#walkthrough) · [Architecture](#architecture) · [Test results](#evaluation) · [Windows setup](START-HERE.md) · [Changelog](CHANGELOG.md)
 
-![Sentinel v4 overview showing five assets, eight saved analyses and one overdue task in a demo workspace](assets/screenshots/v4-overview.png)
+![Portfolio showing six active tasks, two overdue and three fixed](assets/screenshots/v6-portfolio.png)
 
-**Operations preview for trusted local teams.** Keep the services on loopback. The earlier v4 screenshots use fictional assets. See the [v6 operations guide](docs/v6-operations.md) for measured results and limitations.
+*Chrome on Windows, using nine synthetic tasks. Two of the six open tasks are overdue.*
 
-![Portfolio dashboard with synthetic test data](assets/screenshots/v6-portfolio.png)
+## Engineering decisions
 
-## Operations preview
+| Problem | Implementation | Trade-off |
+| --- | --- | --- |
+| Reproduce a risk decision | [Rules](backend/app/agents/rule_engine.py) determine findings and scores before any optional model call. | Known patterns need maintenance. A reviewer checks the evidence. |
+| Explain a finding offline | [Copilot](backend/app/services/operations.py) combines saved evidence and local references. Optional Qwen and Nomic models run through Ollama. | Generated answers can contain mistakes. The interface shows the retrieval mode and any fallback. |
+| Separate team data | [Request checks](backend/app/services/access.py) bind sessions to a workspace. Named teams have separate SQLite files. | The process and reference library are shared. Use a trusted local machine. |
 
-Use Watch for overdue and high-impact tasks, filter Portfolio by score, and review active sign-ins in Sessions. The [operations guide](docs/v6-operations.md) covers workspace provisioning, TOTP enrollment, local Prometheus alerts, Vietnamese Copilot and priority evaluation.
+Keep services bound to loopback. See the [operations guide](docs/v6-operations.md) for MFA, session revocation, monitoring and deployment limits.
 
 ## Quick start
 
-Start in the extracted preview folder or the checked-out preview branch. Back up any existing database. On Windows with Docker Desktop and the two Ollama models, use the [local AI instructions](START-HERE.md). The commands below start the base configuration without the vector service.
-
+Open a terminal in the repository root. Back up any existing database. On Windows with Docker Desktop and the two Ollama models, use the [local AI instructions](START-HERE.md). The commands below start the base configuration without the vector service.
 
 Create the local configuration once. In PowerShell, run `if (!(Test-Path .env)) { Copy-Item .env.example .env }`. In Bash, run `[ -f .env ] || cp .env.example .env`.
 
@@ -60,6 +63,8 @@ Native and Compose installations have separate SQLite databases by default. Crea
 
 ## Walkthrough
 
+Use a bundled sample to follow one finding from report to owner.
+
 1. In **Analyze**, choose **Trivy JSON** and click **Run Multi-Agent Analysis**. Leave **Use LLM** and **Online CVE review** off for a reproducible local review.
 2. Inspect the dependency finding and its evidence. A CVE with no online data appears as **Verify**. Check the affected version before assigning work.
 3. Enter a project name, choose **Create Project**, then **Save**. Saving lets you update the finding status and revisit the review.
@@ -73,23 +78,13 @@ Native and Compose installations have separate SQLite databases by default. Crea
 The upload limit is 10 MiB per file. Sentinel reads existing reports. It does not run scanners or apply patches.
 
 <details>
-<summary>View the CVE queue and finding evidence</summary>
+<summary>See the overview and bilingual Copilot in action</summary>
 
-![A dependency finding with an offline CVE marked Verify and a source excerpt](assets/screenshots/v4-analysis.png)
+![Overview with synthetic assets and remediation work](assets/screenshots/v6-overview.png)
 
-</details>
+![Copilot answering in Vietnamese with a local reference and declining a request to delete a report](assets/screenshots/v6-copilot.png)
 
-<details>
-<summary>View asset inventory and exposure</summary>
-
-![Five fictional assets with criticality and exposure in the v4 inventory](assets/screenshots/v4-assets.png)
-
-</details>
-
-<details>
-<summary>View a Copilot answer from a saved analysis</summary>
-
-![Copilot retrieving remediation advice for a stored XSS example and displaying related references](assets/screenshots/v4-copilot.png)
+The upper answer uses Qwen and pgvector. The middle request asks Copilot to delete a report. The intent check blocks it, and Copilot has no write tools. The last answer uses the saved evidence without model inference.
 
 </details>
 
@@ -152,10 +147,12 @@ The following [local checks](docs/v6-operations.md) ran on Windows 11 with Docke
 
 | Check | Observed result |
 | --- | --- |
-| [API and workflow tests](backend/tests) | 38/38 passed on SQLite and 38/38 on PostgreSQL 16 |
+| [API and workflow tests](backend/tests) | 40/40 passed on SQLite and 40/40 on PostgreSQL 16 |
 | [Rule benchmark](experiments/benchmark_results.json) | 8 cases, micro precision, recall and F1 of 1.00, minimum severity met in 8/8 |
-| [Browser walkthrough](e2e.py) | Chrome passed sign-in, asset creation, analysis, CVE deduplication, save, task creation, Copilot, exports and sign-out |
+| [Browser walkthrough](e2e.py) | Chrome passed sign-in, asset creation, long report re-analysis, CVE deduplication, save, task creation, Copilot, exports and sign-out |
 | [Migration](backend/migrate_workspace.py) | Preserved a synthetic finding status, advanced the project sequence and refused a repeat import |
+
+A [three-cycle recovery check](docs/v6-operations.md#restart-and-recovery-check) verified that saved work survived a backend restart and container recreation. Both operations invalidated old sessions.
 
 The [eight fixtures](experiments/evaluation_cases.json) exercise known cases. The benchmark counts unique categories per case and pools matches, extras and misses across cases for micro precision, recall and F1. The original mean recall weights cases equally. Two predictions exceeded their minimum severity. These thresholds cannot establish exact severity agreement. Estimating a real-world false-positive rate requires labelled negative examples.
 
@@ -182,8 +179,8 @@ python train_priority.py --smoke
 
 The smoke check uses synthetic inputs and verifies execution only. To evaluate your own data, follow the [CSV specification](START-HERE.md#offline-ml-experiment). The repository ships without a trained priority model. Dashboard decisions remain rule-based.
 
-## Next steps
+### When a simple baseline is enough
 
-- Evaluate priority ranking against time-stamped analyst decisions and report precision alongside recall.
-- Repeat Windows and browser checks before tagging a release.
-- Evaluate role enforcement and data isolation before considering multi-team deployment.
+A [separate experiment](backend/study_deadlines.py) asks whether a newly listed entry in a historical CISA KEV snapshot had a remediation window of 14 days or less. It uses only earlier publication dates to build features. On 366 held-out entries, logistic regression and a rolling 100-entry baseline both scored **0.9176 F1** at a 0.5 threshold. The model offered no F1 gain here. This experiment measures scheduling patterns. It cannot establish exploit likelihood or analyst priorities.
+
+The [recorded results](experiments/deadline_metrics.json) include the snapshot hash, split and metrics. To reproduce them, run `python study_deadlines.py PATH_TO_MATCHING_KEV_JSON` from `backend` with the ML dependencies installed. A newer catalog will give different results.

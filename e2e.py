@@ -25,16 +25,29 @@ with sync_playwright() as p:
     with page.expect_response("**/api/login") as login:
         click("Sign in")
     assert login.value.ok, login.value.status
+    health = page.request.get("http://127.0.0.1:8000/health").json()
     click("Assets")
-    page.get_by_label("Asset name").fill("Local QA")
+    page.get_by_label("Asset name").fill("Inventory API")
     click("Add asset")
-    page.get_by_text("Local QA", exact=True).first.wait_for()
+    page.get_by_text("Inventory API", exact=True).first.wait_for()
     click("Analyze")
+    page.get_by_text("v" + health["version"], exact=True).wait_for()
     page.get_by_label("Case title").fill("Dependency review")
-    page.locator("textarea").first.fill(
-        "Review outdated dependency CVE-2024-12345 CVE-2024-12345"
-    )
-    click("Run Multi-Agent Analysis")
+    editor = page.get_by_label("Vulnerability description")
+    # A second run must still include the identifier beyond the 800-character preview.
+    long_report = "Internal review notes. " * 40 + "Review outdated dependency CVE-2024-12345"
+    editor.fill(long_report)
+    for _ in range(2):
+        with page.expect_response("**/api/analyze") as analysis:
+            click("Run Multi-Agent Analysis")
+        assert analysis.value.ok
+        assert analysis.value.request.post_data_json["text"] == long_report
+        page.locator(".review-queue").wait_for()
+        assert editor.input_value() == long_report
+    editor.fill("Review outdated dependency CVE-2024-12345 CVE-2024-12345")
+    with page.expect_response("**/api/analyze") as final_analysis:
+        click("Run Multi-Agent Analysis")
+    assert final_analysis.value.ok
     page.locator(".review-queue").wait_for()
     assert page.locator(".review-queue tbody tr").count() == 1
     assert b"CVE-2024-12345" in download("Download Markdown")
@@ -43,15 +56,17 @@ with sync_playwright() as p:
     page.get_by_text("Created project #").wait_for()
     click("Save")
     page.get_by_text("Active saved analysis: #").wait_for()
+    if os.getenv("QA_ANALYSIS"):
+        page.screenshot(path=os.environ["QA_ANALYSIS"], full_page=True)
     click("Remediation")
     page.get_by_label("Saved analysis").select_option(index=1)
-    page.locator('select[name="asset_id"]').select_option(label="Local QA")
-    page.get_by_label("Owner").fill("QA owner")
+    page.locator('select[name="asset_id"]').select_option(label="Inventory API")
+    page.get_by_label("Owner").fill("Platform team")
     page.get_by_label("Due date").fill("2020-01-01")
     click("Create task")
-    page.get_by_text("QA owner", exact=True).wait_for()
+    page.get_by_text("Platform team", exact=True).wait_for()
     click("Portfolio")
-    page.locator(".filters select").first.select_option(label="QA owner")
+    page.locator(".filters select").first.select_option(label="Platform team")
     page.get_by_role("heading", name="Active tasks · 1").wait_for()
     if os.getenv("QA_PREVIEW"):
         page.screenshot(path=os.environ["QA_PREVIEW"], full_page=True)
@@ -88,6 +103,8 @@ with sync_playwright() as p:
         page.get_by_text("qwen2.5:3b · pgvector").wait_for(timeout=120000)
         assert not page.locator("article p").first.inner_text().isascii()
         print("PASS: local model + pgvector")
+        if os.getenv("QA_COPILOT"):
+            page.screenshot(path=os.environ["QA_COPILOT"], full_page=True)
     click("Reports")
     assert download("Export CSV").startswith(b"ID,Title,Severity,Score,Created")
     assert len(json.loads(download("Export JSON"))) >= 1
