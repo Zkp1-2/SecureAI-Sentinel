@@ -7,6 +7,8 @@ from typing import Any, Dict, Optional
 
 import requests
 
+from app.utils.ollama import chat_options
+
 
 @dataclass
 class LLMResult:
@@ -77,7 +79,7 @@ class LLMClient:
                     ],
                     "stream": False,
                     "format": "json",
-                    "options": {"temperature": 0.2, "num_ctx": 4096, "num_predict": 512},
+                    "options": chat_options(temperature=0.2, num_predict=512),
                 },
                 timeout=self.timeout,
             )

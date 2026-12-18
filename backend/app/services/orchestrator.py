@@ -4,6 +4,7 @@ import json
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
+from app import __version__
 from app.agents.attack_path import AttackPathAgent
 from app.agents.defense import DefenseAgent
 from app.agents.report_writer import ReportWriterAgent
@@ -106,7 +107,7 @@ class SecurityAnalysisOrchestrator:
             evaluation=evaluation,
             traces=traces,
             metadata={
-                "version": "v6.0.0-dev",
+                "version": f"v{__version__}",
                 "intent_guard": guard or "allow",
                 "intelligence": intel,
                 "analysis_time_utc": datetime.now(timezone.utc).isoformat(),

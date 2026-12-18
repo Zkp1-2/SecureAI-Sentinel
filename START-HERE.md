@@ -1,8 +1,8 @@
-# Sentinel 6.0.0-dev
+# Sentinel 6.0.0
 
 See [Operations](docs/v6-operations.md) for workspace setup, MFA enrollment, session revocation and monitoring. Back up .env and all databases before upgrading.
 
-## Windows local AI preview
+## Windows local AI
 
 Use Docker Desktop in Linux container mode and the Ollama desktop service. Install `qwen2.5:3b` and `nomic-embed-text` with Ollama once. Initial installation and image builds need network access. In PowerShell, from this extracted folder, run the following commands separately.
 
@@ -19,6 +19,10 @@ Use Account once per new workspace. Choose your own password privately at the pr
 4. Analysts can record one final decision per report under Decisions. Admins can export numeric labels to training.csv for offline evaluation. Exclude unknown facts and duplicate cases. Keep the export private.
 
 IntentGuard flags selected English and Vietnamese phrases before model use. It can miss instructions or flag benign text. Review all advice. Copilot cannot execute tools or edit tasks. Keep deployments on loopback with trusted operators. See [local validation](docs/v6-operations.md).
+
+### When GPU memory is shared
+
+Leave `SENTINEL_GPU_LAYERS` blank for automatic placement. If other applications occupy most of the VRAM, try `SENTINEL_GPU_LAYERS=8` in the local `.env` and run `.\Start-Sentinel.ps1 Start` again. This asks Ollama to place eight chat model layers on the GPU. Remaining layers run on the CPU. Use `ollama ps` during a request to inspect placement. This setting applies to Sentinel's Ollama chat requests in Analyze and Copilot. It leaves the embedding model and the Ollama service configuration alone. Remove the setting and start again to restore automatic placement.
 
 ## Base configuration without the AI overlay
 

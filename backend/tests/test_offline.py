@@ -9,6 +9,7 @@ import requests
 from support import session
 from app.main import orchestrator
 from app.rag import hybrid
+from app.utils.ollama import chat_options
 from app.services.intent_guard import inspect_intent
 from study_deadlines import dataset, evaluate
 
@@ -84,6 +85,15 @@ class TestOffline(unittest.TestCase):
         hits, mode = index.search("Review", [{**docs[0], "score": .8}])
         self.assertEqual(mode, "memory fallback")
         self.assertEqual([h["section"] for h in hits], ["focused"])
+
+    def test_ollama_layer_override(self):
+        for setting, expected in [("", None), ("0", 0), ("8", 8)]:
+            with self.subTest(setting=setting), patch.dict("os.environ", SENTINEL_GPU_LAYERS=setting):
+                options = chat_options(temperature=0, num_predict=384)
+                self.assertEqual(options.get("num_gpu"), expected)
+                self.assertEqual(options["num_ctx"], 4096)
+        with patch.dict("os.environ", SENTINEL_GPU_LAYERS="-1"), self.assertRaises(ValueError):
+            chat_options(temperature=0, num_predict=384)
 
     def test_history_uses_only_earlier_publication_dates(self):
         records = []
