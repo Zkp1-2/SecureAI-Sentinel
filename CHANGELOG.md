@@ -1,6 +1,6 @@
 # Changelog
 
-## 6.0.0 — Pending release
+## 6.0.0 — 2026-12-18
 
 ### Review workflow
 
