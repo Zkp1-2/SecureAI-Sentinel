@@ -25,6 +25,16 @@
 .portfolio td, .portfolio th { padding: 14px; border-bottom: 1px solid #293852; white-space: nowrap; }
 .portfolio td:first-child { min-width: 165px; max-width: 350px; white-space: normal; overflow-wrap: anywhere; }
 .portfolio .late { color: #ffa996; }
+.portfolio .score-chart h2 { margin: 0 0 12px; }
+.portfolio .score-chart button {
+  display: grid; grid-template-columns: 76px 1fr 34px; width: 100%; align-items: center;
+  padding: 9px 4px; color: #bfd1e8; background: transparent; border: 0; text-align: left;
+}
+.portfolio .score-chart button[aria-pressed=true] { background: #22435a; color: white; }
+.portfolio .score-chart i, .portfolio .score-chart b { display: block; background: #263951; height: 10px; border-radius: 7px; }
+.portfolio .score-chart b { background: #73dfcb; }
+.portfolio .score-chart button:last-child b { background: #ffa996; }
+.portfolio .score-chart strong { text-align: right; }
 @media(max-width: 1050px) { .portfolio .signals { grid-template-columns: 1fr; } }
 @media(max-width: 500px) {
   .portfolio .signal { grid-template-columns: 116px 1fr 24px; gap: 6px; }

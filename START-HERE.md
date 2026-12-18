@@ -1,4 +1,6 @@
-# Sentinel 5.0.0-dev
+# Sentinel 6.0.0-dev
+
+See [Operations](docs/v6-operations.md) for workspace setup, MFA enrollment, session revocation and monitoring. Back up .env and all databases before upgrading.
 
 ## Windows local AI preview
 
@@ -16,7 +18,7 @@ Use Account once per new workspace. Choose your own password privately at the pr
 3. Link assets and saved reports in Remediation. Use Portfolio to filter active, overdue and fixed tasks by owner and exposure.
 4. Analysts can record one final decision per report under Decisions. Admins can export numeric labels to training.csv for offline evaluation. Exclude unknown facts and duplicate cases. Keep the export private.
 
-IntentGuard flags selected English and Vietnamese phrases before model use. It can miss instructions or flag benign text. Review all advice. Copilot cannot execute tools or edit tasks. Use a single trusted team on loopback. See [local validation](docs/v5-local-qa.md).
+IntentGuard flags selected English and Vietnamese phrases before model use. It can miss instructions or flag benign text. Review all advice. Copilot cannot execute tools or edit tasks. Keep deployments on loopback with trusted operators. See [local validation](docs/v6-operations.md).
 
 ## Base configuration without the AI overlay
 
@@ -44,10 +46,10 @@ Choose a unique password of 12–128 characters at the prompt. Visit http://127.
 
 ## Access and storage
 
-- Admin manages users and reviews audit events. Analyst can run reviews and manage assets and tasks. Viewer can read shared team data and export summaries. No tenant isolation. Do not expose this prototype to the public.
-- JWT sessions last one hour and reset when the API process restarts. Run one worker. Sign-out clears browser memory. Rate limits are per process and client IP. Logs store operation metadata. Database records can contain confidential reports.
+- Admin manages users and reviews audit events. Analyst can run reviews and manage assets and tasks. Viewer can read shared team data and export summaries. Named teams use separate SQLite files and share a trusted knowledge library. Do not expose this prototype to the public.
+- JWT sessions last one hour and reset when the API process restarts. Run one worker. Sign-out also revokes the server session. Rate limits are per process and client IP. Logs store operation metadata. Database records can contain confidential reports.
 - Native mode uses SQLite under backend/data by default. Set SENTINEL_DB to override it. Compose uses /state/sentinel.db. For PostgreSQL supply DATABASE_URL on the backend before starting it. A blank database gets the schema at startup. From backend, run python migrate_workspace.py PATH_TO_SNAPSHOT with DATABASE_URL set to an empty target to import a stopped v3 SQLite workspace. Accounts are separate. Retain your backup.
-- POST /api/login with name and password. Send the token in Authorization as Bearer followed by a space and the token. Use /docs for route schemas. CSV, JSON and PDF summaries contain the latest 200 saved analyses. PDF uses a basic Latin font.
+- POST /api/login with name, password and otp if enrolled. Include X-Workspace on every request for named teams. Send the token in Authorization as Bearer followed by a space and the token. Use /docs for route schemas. CSV, JSON and PDF summaries contain the latest 200 saved analyses. PDF summaries include severity and task charts.
 
 ## Reproducible checks
 

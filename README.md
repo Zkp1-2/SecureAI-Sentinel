@@ -1,7 +1,7 @@
 # SecureAI Sentinel
 
 [![Sentinel checks](https://github.com/Zkp1-2/SecureAI-Sentinel/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/Zkp1-2/SecureAI-Sentinel/actions/workflows/checks.yml)
-![Version](https://img.shields.io/badge/version-5.0.0--dev-147d73)
+![Version](https://img.shields.io/badge/version-6.0.0--dev-147d73)
 ![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-306998)
 
 SecureAI Sentinel helps a security team turn scanner reports into assigned remediation work. An analyst can inspect the evidence behind a finding, save the review, link it to an asset, and track who owns the fix. The default workflow runs locally without an API key.
@@ -10,9 +10,13 @@ SecureAI Sentinel helps a security team turn scanner reports into assigned remed
 
 ![Sentinel v4 overview showing five assets, eight saved analyses and one overdue task in a demo workspace](assets/screenshots/v4-overview.png)
 
-**Development preview for one trusted team.** Keep the services on loopback. The earlier v4 screenshots use fictional assets. See the [v5 verification report](docs/v5-local-qa.md) for measured results and limitations.
+**Operations preview for trusted local teams.** Keep the services on loopback. The earlier v4 screenshots use fictional assets. See the [v6 operations guide](docs/v6-operations.md) for measured results and limitations.
 
-![Portfolio dashboard with synthetic test data](assets/screenshots/v5-portfolio.png)
+![Portfolio dashboard with synthetic test data](assets/screenshots/v6-portfolio.png)
+
+## Operations preview
+
+Use Watch for overdue and high-impact tasks, filter Portfolio by score, and review active sign-ins in Sessions. The [operations guide](docs/v6-operations.md) covers workspace provisioning, TOTP enrollment, local Prometheus alerts, Vietnamese Copilot and priority evaluation.
 
 ## Quick start
 
@@ -144,11 +148,11 @@ The 10% threshold is a project setting in code. A CVE mention alone cannot estab
 
 ## Evaluation
 
-The [RC1 CI run](https://github.com/Zkp1-2/SecureAI-Sentinel/actions/runs/50064499553) predates these changes. The following [local checks](docs/v5-local-qa.md) ran on Windows 11 with Docker Desktop and a separate Python 3.12 environment.
+The following [local checks](docs/v6-operations.md) ran on Windows 11 with Docker Desktop and a separate Python 3.12 environment.
 
 | Check | Observed result |
 | --- | --- |
-| [API and workflow tests](backend/tests) | 28/28 passed on SQLite and 28/28 on PostgreSQL 16 |
+| [API and workflow tests](backend/tests) | 38/38 passed on SQLite and 38/38 on PostgreSQL 16 |
 | [Rule benchmark](experiments/benchmark_results.json) | 8 cases, micro precision, recall and F1 of 1.00, minimum severity met in 8/8 |
 | [Browser walkthrough](e2e.py) | Chrome passed sign-in, asset creation, analysis, CVE deduplication, save, task creation, Copilot, exports and sign-out |
 | [Migration](backend/migrate_workspace.py) | Preserved a synthetic finding status, advanced the project sequence and refused a repeat import |
@@ -181,5 +185,5 @@ The smoke check uses synthetic inputs and verifies execution only. To evaluate y
 ## Next steps
 
 - Evaluate priority ranking against time-stamped analyst decisions and report precision alongside recall.
-- Verify the updated browser workflow on a hosted runner and repeat Windows checks before tagging a release.
+- Repeat Windows and browser checks before tagging a release.
 - Evaluate role enforcement and data isolation before considering multi-team deployment.

@@ -359,7 +359,7 @@ function App() {
             <h1>SecureAI Sentinel</h1>
           </div>
           <div className="topbar-actions">
-            <span className="top-pill">v5.0.0-dev</span>
+            <span className="top-pill">v6.0.0-dev</span>
             <span className="top-pill">FastAPI · React</span>
           </div>
         </header>

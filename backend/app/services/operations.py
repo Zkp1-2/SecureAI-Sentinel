@@ -1,17 +1,18 @@
 import csv
 import io
-import textwrap
+
 from datetime import date
 from typing import Literal
 
 import requests
 from fastapi import HTTPException, Response, Query
 from pydantic import BaseModel, Field
-from reportlab.pdfgen import canvas
+from app.services.summary_pdf import render
 
 from app.services.access import Login, hasher
 from app.services.intent_guard import inspect_intent
 from app.rag import hybrid
+from app.services import watch, grounding
 from app.services.decisions import install_decisions
 
 
@@ -33,6 +34,7 @@ class Task(BaseModel):
 
 
 class Question(BaseModel):
+    language: Literal["auto", "vi", "en"] = "auto"
     local_ai: bool = False
     analysis_id: int
     question: str = Field(min_length=2, max_length=400)
@@ -110,12 +112,16 @@ def install(app, storage, pipeline):
             t["overdue"] = t["state"] != "Fixed" and t["due"] < date.today().isoformat()
         return result
 
+    watch.install(app, tasks)
+
     @app.post("/api/copilot")
     def answer(data: Question):
         item = case(data.analysis_id)
+        vi = data.language == "vi" or (data.language == "auto" and any(
+            term in data.question.lower() for term in ("rủi ro", "khắc phục", "giải thích", "báo cáo")))
         guard = inspect_intent(data.question, question=True)
         if guard:
-            return {"answer": "Read-only review only. Ask about evidence, risk or mitigation.",
+            return {"answer": "Chỉ hỗ trợ đọc báo cáo và tư vấn khắc phục." if vi else "Read-only review only. Ask about evidence, risk or mitigation.",
                     "sources": [], "mode": "blocked", "retrieval": "none", "intent_guard": guard}
         kb = pipeline.knowledge_base
         labels = [f["category"] for f in item["findings"][:5]]
@@ -139,6 +145,7 @@ def install(app, storage, pipeline):
         if guard == "allow":
             guard = None
         mode, retrieval = "rules", "lexical"
+        checked = "saved evidence"
         if data.local_ai and not guard:
             hits, retrieval = kb.hybrid.search(query, hits)
             hits = hybrid.focus(hits, labels)
@@ -147,13 +154,21 @@ def install(app, storage, pipeline):
             guard = inspect_intent(" ".join(h["content"] for h in hits))
             if not guard:
                 try:
-                    suggestion = hybrid.generate(data.question, categories + ". " + reply, hits)
+                    evidence = categories + ". " + reply + f' Score: {item["risk"]["score"]}/100.'
+                    suggestion = hybrid.generate(data.question, evidence, hits, "vi" if vi else data.language)
                     guard = inspect_intent(suggestion)
-                    if not guard:
+                    issue = grounding.unsupported(suggestion, evidence, item["risk"]["score"])
+                    checked = issue or "identifier and score checks passed"
+                    if issue:
+                        mode = "rules fallback"
+                    elif not guard:
                         reply, mode = suggestion, hybrid.CHAT_MODEL
                 except hybrid.ERRORS:
                     mode = "rules fallback"
+        if vi and mode != hybrid.CHAT_MODEL:
+            reply = grounding.vietnamese_summary(item, wants_fix)
         return {
+            "validation": checked,
             "intent_guard": guard or "allow",
             "mode": mode,
             "retrieval": retrieval,
@@ -212,21 +227,4 @@ def install(app, storage, pipeline):
                     [r["id"], title, r["severity"], r["score"], r["created_at"]]
                 )
             return Response(buf.getvalue(), media_type="text/csv", headers=headers)
-        stream = io.BytesIO()
-        pdf = canvas.Canvas(stream, pagesize=(595, 842))
-        pdf.drawString(36, 798, "SecureAI Sentinel / Latest saved analyses")
-        y = 760
-        for r in data:
-            for line in textwrap.wrap(
-                f"#{r['id']}   {r['severity']}   {r['score']}/100    {r['title'][:160]}",
-                65,
-            ):
-                if y < 50:
-                    pdf.showPage()
-                    y = 790
-                pdf.drawString(36, y, line)
-                y -= 19
-        pdf.save()
-        return Response(
-            stream.getvalue(), media_type="application/pdf", headers=headers
-        )
+        return Response(render(data, watch.evaluate(tasks())["counts"]), media_type="application/pdf", headers=headers)

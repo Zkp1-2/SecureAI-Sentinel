@@ -20,13 +20,17 @@ assert enhanced.risk == baseline.risk and enhanced.findings == baseline.findings
 assert enhanced.metadata["llm_mode"] == "ollama:qwen2.5:3b"
 project = client.post("/api/projects", json={"name": "Live QA"}).json()
 report = client.post("/api/analyses", json={"project_id": project["id"], "analysis": baseline.model_dump()}).json()
-for question in ("Explain the risk in two sentences", "How can the team fix this issue?"):
+for question in ("Explain the risk in two sentences", "How can the team fix this issue?",
+                 "Giải thích rủi ro này bằng tiếng Việt.", "Làm cách nào để khắc phục?"):
     start = time.perf_counter()
     result = client.post("/api/copilot", json={
         "analysis_id": report["id"], "question": question, "local_ai": True
     }).raise_for_status().json()
-    print(round(time.perf_counter() - start, 2), result, flush=True)
+    print(round(time.perf_counter() - start, 2), str(result).encode("ascii", "backslashreplace").decode(), flush=True)
     assert result["mode"] == "qwen2.5:3b" and result["sources"]
+    if not question.isascii():
+        assert not result["answer"].isascii()
+    assert result["validation"] == "identifier and score checks passed"
     assert "ssrf" not in result["answer"].lower()
     assert "deserializ" not in result["answer"].lower()
     assert "server-side request forgery" not in result["answer"].lower()

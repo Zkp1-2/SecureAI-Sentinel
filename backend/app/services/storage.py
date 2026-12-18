@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+from contextvars import ContextVar
 from app.services.database import connect
 from datetime import datetime, timezone
 from pathlib import Path
@@ -10,16 +12,28 @@ from typing import Any, Dict, List
 from app.schemas.analysis import AnalysisResponse
 
 DB_PATH = Path(os.getenv("SENTINEL_DB", Path(__file__).resolve().parents[2] / "data" / "secureai_sentinel.db"))
+workspace = ContextVar("workspace", default="default")
 
 
 class StorageService:
     def __init__(self, db_path: Path = DB_PATH) -> None:
         self.db_path = db_path
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._init_db()
+        self.paths = {"default": self.db_path}
+        for name in filter(None, os.getenv("SENTINEL_TEAMS", "").split(",")):
+            if not re.fullmatch("[a-z][a-z0-9-]{1,31}", name) or name in self.paths:
+                raise ValueError("Invalid or duplicate team")
+            self.paths[name] = self.db_path.with_name(self.db_path.name + "." + name + ".sqlite")
+        for name in self.paths:
+            token = workspace.set(name)
+            try:
+                self._init_db()
+            finally:
+                workspace.reset(token)
 
     def _connect(self):
-        return connect(self.db_path)
+        team = workspace.get()
+        return connect(self.paths[team], local=team != "default")
 
     def _init_db(self) -> None:
         with self._connect() as conn:
@@ -27,6 +41,11 @@ class StorageService:
                 """
                 CREATE TABLE IF NOT EXISTS users (
                     name TEXT PRIMARY KEY, digest TEXT NOT NULL, role TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS factors (
+                    name TEXT PRIMARY KEY REFERENCES users(name), seed TEXT NOT NULL, last_step BIGINT NOT NULL);
+                CREATE TABLE IF NOT EXISTS sessions (
+                    sid TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES users(name),
+                    started BIGINT NOT NULL, expires BIGINT NOT NULL, instance TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS events (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, actor TEXT, action TEXT, outcome INTEGER, created TEXT);
                 CREATE TABLE IF NOT EXISTS assets (
@@ -55,6 +74,8 @@ class StorageService:
                     recorded TEXT NOT NULL, cvss REAL NOT NULL, epss REAL NOT NULL,
                     kev INTEGER NOT NULL, criticality INTEGER NOT NULL, exposed INTEGER NOT NULL,
                     patch_available INTEGER NOT NULL, age_days INTEGER NOT NULL, urgent INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS priority_models (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, payload TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS finding_status (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     analysis_id INTEGER NOT NULL,

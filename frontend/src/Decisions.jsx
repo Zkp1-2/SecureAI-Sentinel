@@ -1,7 +1,10 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 
 export default function Decisions({ choose, submit, call, admin, download, attempt }) {
   const [saved, setSaved] = useState("");
+  const [study, setStudy] = useState(null);
+  const refresh = async () => setStudy(await call("learning"));
+  useEffect(() => { if (admin) attempt(refresh); }, [admin]);
   return <>
     <p>Record one analyst decision per saved report. Use values known at review time.
       Skip the record if evidence is missing. Submissions are final and do not change risk scores.</p>
@@ -9,6 +12,7 @@ export default function Decisions({ choose, submit, call, admin, download, attem
       setSaved("");
       await call("decisions", values);
       setSaved("Decision recorded for report #" + values.analysis_id);
+      if (admin) await refresh();
     })}>
       {choose}
       <label>CVSS (0–10)<input name="cvss" type="number" step="any" min="0" max="10" required /></label>
@@ -24,5 +28,18 @@ export default function Decisions({ choose, submit, call, admin, download, attem
     </form>
     <p role="status">{saved}</p>
     {admin && <button onClick={() => attempt(() => download("training"))}>Export training CSV</button>}
+    {study && <article>
+      <h2>Offline priority evaluation</h2>
+      <p>{study.rows} decisions · {study.urgent} urgent. Requires 50 decisions and both labels in each time partition.</p>
+      <button disabled={!study.ready} onClick={() => attempt(async () => {
+        await call("learning/train", {});
+        await refresh();
+      })}>Train and evaluate</button>
+      {study.model && <>
+        <p>Last evaluation · {study.model.rows} decisions · {study.model.trained}</p>
+        {Object.entries(study.model.metrics).map(([name, value]) =>
+          <p key={name}>{name.toUpperCase()} · {value.toFixed(3)}</p>)}
+      </>}
+    </article>}
   </>;
 }

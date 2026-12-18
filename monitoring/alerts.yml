@@ -1,0 +1,22 @@
+groups:
+  - name: sentinel
+    rules:
+      - alert: SentinelUnavailable
+        expr: up{job="sentinel"} == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Check the Sentinel service and monitoring key
+      - alert: SentinelPastDue
+        expr: sentinel_overdue_tasks > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: Review overdue tasks in Watch
+      - alert: SentinelEscalation
+        expr: sentinel_escalations > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: Review overdue high-impact internet-facing assets
