@@ -359,7 +359,7 @@ function App() {
             <h1>SecureAI Sentinel</h1>
           </div>
           <div className="topbar-actions">
-            <span className="top-pill">v4.0.0-rc1</span>
+            <span className="top-pill">v5.0.0-dev</span>
             <span className="top-pill">FastAPI · React</span>
           </div>
         </header>
@@ -398,8 +398,8 @@ function App() {
               <label className="toggle"><input type="checkbox" checked={useLLM} onChange={(e) => setUseLLM(e.target.checked)} /> Use LLM</label>
             </div>
             <label className="toggle"><input type="checkbox" checked={onlineIntel} onChange={e => setOnlineIntel(e.target.checked)} /> Online CVE review · Send up to 50 CVE IDs to FIRST and fetch CISA KEV from GitHub</label>
-            <label>Case title</label>
-            <input value={title} onChange={(e) => setTitle(e.target.value)} />
+            <label htmlFor="case-title">Case title</label>
+            <input id="case-title" value={title} onChange={(e) => setTitle(e.target.value)} />
             <label>Vulnerability description / security report / extracted file preview</label>
             <textarea value={text} onChange={(e) => setText(e.target.value)} />
             <div className="button-row action-row">

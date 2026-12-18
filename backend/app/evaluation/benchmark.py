@@ -20,12 +20,19 @@ def run_benchmark(orchestrator: SecurityAnalysisOrchestrator | None = None, use_
     orchestrator = orchestrator or SecurityAnalysisOrchestrator()
     cases = load_cases()
     results: List[BenchmarkResult] = []
+    matched = extra = missed = above_minimum = 0
     for case in cases:
         response = orchestrator.analyze(case.title, case.text, use_llm=use_llm)
         detected = sorted({finding.category for finding in response.findings})
         expected = set(case.expected_categories)
-        recall = len(expected.intersection(detected)) / max(1, len(expected))
-        severity_pass = SEVERITY_ORDER.get(response.risk.severity, 0) >= SEVERITY_ORDER.get(case.expected_min_severity, 0)
+        hits = len(expected.intersection(detected))
+        matched += hits
+        extra += len(detected) - hits
+        missed += len(expected) - hits
+        recall = hits / max(1, len(expected))
+        difference = SEVERITY_ORDER[response.risk.severity] - SEVERITY_ORDER[case.expected_min_severity]
+        severity_pass = difference >= 0
+        above_minimum += int(difference > 0)
         results.append(
             BenchmarkResult(
                 case_id=case.id,
@@ -44,6 +51,12 @@ def run_benchmark(orchestrator: SecurityAnalysisOrchestrator | None = None, use_
     return BenchmarkResponse(
         total_cases=len(results),
         average_category_recall=round(avg_recall, 2),
+        micro_category_precision=round(matched / max(1, matched + extra), 4),
+        micro_category_recall=round(matched / max(1, matched + missed), 4),
+        micro_category_f1=round(2 * matched / max(1, 2 * matched + extra + missed), 4),
+        extra_categories=extra,
+        missed_categories=missed,
+        above_minimum_cases=above_minimum,
         severity_pass_rate=round(severity_pass_rate, 2),
         results=results,
     )

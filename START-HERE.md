@@ -1,6 +1,26 @@
-# Sentinel 4.0.0-rc1
+# Sentinel 5.0.0-dev
 
-Local evaluation build for one trusted team. Keep services on loopback. Existing 3.x API clients need a bearer token. Back up your existing database before changing versions. The Compose profile uses a new named volume. Export old container data before recreating a 3.x container.
+## Windows local AI preview
+
+Use Docker Desktop in Linux container mode and the Ollama desktop service. Install `qwen2.5:3b` and `nomic-embed-text` with Ollama once. Initial installation and image builds need network access. In PowerShell, from this extracted folder, run the following commands separately.
+
+```powershell
+.\Start-Sentinel.ps1 Start
+.\Start-Sentinel.ps1 Account
+```
+
+Use Account once per new workspace. Choose your own password privately at the prompt. Open [Sentinel](http://127.0.0.1:5173) and sign in as `admin`. Use `.\Start-Sentinel.ps1 Stop` to stop the stack. Keep the generated .env private and back it up with the named volumes. The instance ID and vector password tie this copy to its own storage. The launcher uses a separate workspace from the base commands below.
+
+1. Analyze a report, create a project, then save. Leave Online CVE review off. Optional Use LLM in this configuration runs Qwen on the host.
+2. Open Copilot, choose the saved analysis and check Use local AI. The response lists its model, retrieval mode, policy result and references. A fallback indicates reduced availability. The first model load may take a minute.
+3. Link assets and saved reports in Remediation. Use Portfolio to filter active, overdue and fixed tasks by owner and exposure.
+4. Analysts can record one final decision per report under Decisions. Admins can export numeric labels to training.csv for offline evaluation. Exclude unknown facts and duplicate cases. Keep the export private.
+
+IntentGuard flags selected English and Vietnamese phrases before model use. It can miss instructions or flag benign text. Review all advice. Copilot cannot execute tools or edit tasks. Use a single trusted team on loopback. See [local validation](docs/v5-local-qa.md).
+
+## Base configuration without the AI overlay
+
+Existing 3.x API clients need a bearer token. Back up your existing database before changing versions. Export old container data before recreating a 3.x container.
 
 ## Windows and Docker Desktop
 

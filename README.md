@@ -1,7 +1,7 @@
 # SecureAI Sentinel
 
 [![Sentinel checks](https://github.com/Zkp1-2/SecureAI-Sentinel/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/Zkp1-2/SecureAI-Sentinel/actions/workflows/checks.yml)
-![Version](https://img.shields.io/badge/version-4.0.0--rc1-147d73)
+![Version](https://img.shields.io/badge/version-5.0.0--dev-147d73)
 ![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-306998)
 
 SecureAI Sentinel helps a security team turn scanner reports into assigned remediation work. An analyst can inspect the evidence behind a finding, save the review, link it to an asset, and track who owns the fix. The default workflow runs locally without an API key.
@@ -10,16 +10,14 @@ SecureAI Sentinel helps a security team turn scanner reports into assigned remed
 
 ![Sentinel v4 overview showing five assets, eight saved analyses and one overdue task in a demo workspace](assets/screenshots/v4-overview.png)
 
-**Release candidate for local evaluation.** This version assumes one trusted team with shared data. Keep the services on loopback. The screenshots use the eight bundled examples and fictional assets.
+**Development preview for one trusted team.** Keep the services on loopback. The earlier v4 screenshots use fictional assets. See the [v5 verification report](docs/v5-local-qa.md) for measured results and limitations.
+
+![Portfolio dashboard with synthetic test data](assets/screenshots/v5-portfolio.png)
 
 ## Quick start
 
-Install Git and Docker with Compose v2. On Windows, use Docker Desktop with Linux containers. For an existing installation, back up your database before recreating containers. Version 4 requires sign-in and uses a new Compose volume.
+Start in the extracted preview folder or the checked-out preview branch. Back up any existing database. On Windows with Docker Desktop and the two Ollama models, use the [local AI instructions](START-HERE.md). The commands below start the base configuration without the vector service.
 
-```sh
-git clone https://github.com/Zkp1-2/SecureAI-Sentinel.git
-cd SecureAI-Sentinel
-```
 
 Create the local configuration once. In PowerShell, run `if (!(Test-Path .env)) { Copy-Item .env.example .env }`. In Bash, run `[ -f .env ] || cp .env.example .env`.
 
@@ -111,6 +109,9 @@ flowchart TD
     API --> QA[Read-only Copilot]
     QA --> DB
     QA --> Search
+    QA --> Guard[IntentGuard]
+    Guard -->|Optional local inference| Local[Ollama embeddings and Qwen]
+    Local --> Vectors[(pgvector or memory)]
 ```
 
 ### How to interpret priorities
@@ -133,8 +134,8 @@ The 10% threshold is a project setting in code. A CVE mention alone cannot estab
 | Role | Permissions |
 | --- | --- |
 | Viewer | Read shared records and export summaries. |
-| Analyst | Viewer access plus report analysis, asset and task management, lookups and Copilot. |
-| Admin | Analyst access plus account creation, audit history and knowledge reload. |
+| Analyst | Viewer access plus report analysis, decisions, asset and task management, lookups and Copilot. |
+| Admin | Analyst access plus account creation, audit history, labelled CSV export and knowledge reload. |
 
 - **Authentication.** Argon2 protects passwords. After `POST /api/login`, send `Authorization: Bearer <token>` on protected requests. JWTs expire after one hour. The signing key and rate limits are process-local, so use one API worker. A restart invalidates sessions.
 - **Storage.** Compose persists SQLite at `/state/sentinel.db`. For PostgreSQL, set `DATABASE_URL` before starting the backend. The [migration tool](backend/migrate_workspace.py) imports projects, analyses and finding statuses from a stopped v3 SQLite snapshot into an empty PostgreSQL workspace. See [migration instructions](START-HERE.md#access-and-storage).
@@ -143,16 +144,16 @@ The 10% threshold is a project setting in code. A CVE mention alone cannot estab
 
 ## Evaluation
 
-The [verified CI run](https://github.com/Zkp1-2/SecureAI-Sentinel/actions/runs/50061860901) covered Python 3.11, PostgreSQL 16, the frontend build and startup checks for both Docker containers. The table also includes separate local checks.
+The [RC1 CI run](https://github.com/Zkp1-2/SecureAI-Sentinel/actions/runs/50064499553) predates these changes. The following [local checks](docs/v5-local-qa.md) ran on Windows 11 with Docker Desktop and a separate Python 3.12 environment.
 
 | Check | Observed result |
 | --- | --- |
-| [API and workflow tests](backend/tests) | 10/10 passed on SQLite and the same 10/10 passed on PostgreSQL |
-| [Rule benchmark](experiments/benchmark_results.json) | 8 cases, mean category recall 1.00, minimum severity met in 8/8 |
-| [Chromium walkthrough](e2e.py) | Sign-in, asset creation, analysis, duplicate CVE handling and sign-out passed locally |
-| [Migration](backend/migrate_workspace.py) | Local check preserved a sample project and refused a second import into a populated target |
+| [API and workflow tests](backend/tests) | 28/28 passed on SQLite and 28/28 on PostgreSQL 16 |
+| [Rule benchmark](experiments/benchmark_results.json) | 8 cases, micro precision, recall and F1 of 1.00, minimum severity met in 8/8 |
+| [Browser walkthrough](e2e.py) | Chrome passed sign-in, asset creation, analysis, CVE deduplication, save, task creation, Copilot, exports and sign-out |
+| [Migration](backend/migrate_workspace.py) | Preserved a synthetic finding status, advanced the project sequence and refused a repeat import |
 
-The [eight fixtures](experiments/evaluation_cases.json) exercise known cases. Category recall measures how many expected categories were found. Extra categories do not reduce recall. A severity above the expected minimum also passes. These checks do not measure false positives, exact severity agreement or real-world performance.
+The [eight fixtures](experiments/evaluation_cases.json) exercise known cases. The benchmark counts unique categories per case and pools matches, extras and misses across cases for micro precision, recall and F1. The original mean recall weights cases equally. Two predictions exceeded their minimum severity. These thresholds cannot establish exact severity agreement. Estimating a real-world false-positive rate requires labelled negative examples.
 
 From the repository root, activate the backend environment and run the checks.
 
@@ -163,7 +164,7 @@ python -m unittest discover -s tests -v
 python run_benchmark.py
 ```
 
-For PostgreSQL tests, point `TEST_DATABASE_URL` at a disposable database. The [Windows test script](Test-Sentinel.ps1) builds both Docker images and runs the backend suite, benchmark and frontend build. The [CI workflow](.github/workflows/checks.yml) also checks both service endpoints. Windows Docker Desktop, live feeds and external LLM providers remain unverified in this release.
+For PostgreSQL tests, point `TEST_DATABASE_URL` at a disposable database. The [Windows test script](Test-Sentinel.ps1) builds both Docker images and runs the backend suite, benchmark and frontend build. The [CI workflow](.github/workflows/checks.yml) also checks both service endpoints and runs the browser walkthrough. Separate local tests exercised Ollama and pgvector. Live feeds remain unverified.
 
 ### Offline priority research
 
@@ -180,5 +181,5 @@ The smoke check uses synthetic inputs and verifies execution only. To evaluate y
 ## Next steps
 
 - Evaluate priority ranking against time-stamped analyst decisions and report precision alongside recall.
-- Automate the browser walkthrough in CI and add a Windows Docker Desktop test.
+- Verify the updated browser workflow on a hosted runner and repeat Windows checks before tagging a release.
 - Evaluate role enforcement and data isolation before considering multi-team deployment.

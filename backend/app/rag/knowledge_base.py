@@ -11,6 +11,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 from app.utils.text import clean_text, safe_excerpt
+from app.rag.hybrid import HybridIndex
 
 
 DEFAULT_KB_DIR = Path(__file__).resolve().parents[2] / "data" / "knowledge_base"
@@ -29,6 +30,7 @@ class LocalRAGKnowledgeBase:
         self.vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2), max_features=6000)
         self.matrix = None
         self.load()
+        self.hybrid = HybridIndex(self.documents)
 
     def load(self) -> None:
         self.documents = []

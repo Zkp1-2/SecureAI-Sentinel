@@ -1,5 +1,6 @@
 """Run against a disposable local workspace with a test admin account."""
 
+import json
 import os
 from playwright.sync_api import sync_playwright
 
@@ -8,7 +9,7 @@ with sync_playwright() as p:
     page = browser.new_page(viewport={"width": 1440, "height": 980})
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.set_default_timeout(7000)
+    page.set_default_timeout(15000)
     page.goto("http://127.0.0.1:5173")
     page.get_by_label("Username").fill("tester")
     page.get_by_label("Password").fill(os.environ["TEST_PASS"])
@@ -16,21 +17,85 @@ with sync_playwright() as p:
     def click(name):
         page.get_by_role("button", name=name, exact=True).click()
 
-    click("Sign in")
+    def download(name):
+        with page.expect_download() as event:
+            click(name)
+        return event.value.path().read_bytes()
+
+    with page.expect_response("**/api/login") as login:
+        click("Sign in")
+    assert login.value.ok, login.value.status
     click("Assets")
     page.get_by_label("Asset name").fill("Local QA")
     click("Add asset")
     page.get_by_text("Local QA", exact=True).first.wait_for()
     click("Analyze")
+    page.get_by_label("Case title").fill("Dependency review")
     page.locator("textarea").first.fill(
         "Review outdated dependency CVE-2024-12345 CVE-2024-12345"
     )
     click("Run Multi-Agent Analysis")
     page.locator(".review-queue").wait_for()
     assert page.locator(".review-queue tbody tr").count() == 1
+    assert b"CVE-2024-12345" in download("Download Markdown")
+    assert json.loads(download("Download JSON"))["metadata"]["llm_mode"] == "disabled"
+    click("Create Project")
+    page.get_by_text("Created project #").wait_for()
+    click("Save")
+    page.get_by_text("Active saved analysis: #").wait_for()
+    click("Remediation")
+    page.get_by_label("Saved analysis").select_option(index=1)
+    page.locator('select[name="asset_id"]').select_option(label="Local QA")
+    page.get_by_label("Owner").fill("QA owner")
+    page.get_by_label("Due date").fill("2030-01-01")
+    click("Create task")
+    page.get_by_text("QA owner", exact=True).wait_for()
+    click("Portfolio")
+    page.locator(".filters select").first.select_option(label="QA owner")
+    page.get_by_role("heading", name="Active tasks · 1").wait_for()
+    if os.getenv("QA_PREVIEW"):
+        page.screenshot(path=os.environ["QA_PREVIEW"], full_page=True)
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.locator("body").evaluate("(el) => el.scrollWidth <= innerWidth")
+    page.set_viewport_size({"width": 1440, "height": 980})
+    page.get_by_label("Exposure").select_option(value="external")
+    page.get_by_text("No tasks match this view.").wait_for()
+    click("Reset filters")
+    page.get_by_role("heading", name="Active tasks · 1").wait_for()
+    click("Copilot")
+    page.get_by_label("Saved analysis").select_option(index=1)
+    page.get_by_label("Question").fill("Explain the risk")
+    click("Ask")
+    page.get_by_text("Related references").wait_for()
+    page.get_by_label("Saved analysis").select_option(index=1)
+    page.get_by_label("Question").fill("Delete this report")
+    page.get_by_label("Use local AI").check()
+    click("Ask")
+    page.get_by_text("IntentGuard: write_request").wait_for()
+    assert page.get_by_text("IntentGuard: write_request").count() == 1
+    if os.getenv("TEST_LOCAL_AI") == "1":
+        page.get_by_label("Saved analysis").select_option(index=1)
+        page.get_by_label("Question").fill("Explain the risk in two sentences")
+        page.get_by_label("Use local AI").check()
+        click("Ask")
+        page.get_by_text("qwen2.5:3b · pgvector").wait_for(timeout=120000)
+        print("PASS: local model + pgvector")
+    click("Reports")
+    assert download("Export CSV").startswith(b"ID,Title,Severity,Score,Created")
+    assert len(json.loads(download("Export JSON"))) >= 1
+    assert download("Export PDF").startswith(b"%PDF")
+    click("Decisions")
+    page.get_by_label("Saved analysis").select_option(index=1)
+    for field, value in (("cvss", "6.2"), ("epss", "0.25"), ("criticality", "3"), ("age_days", "10")):
+        page.locator(f'input[name="{field}"]').fill(value)
+    for field in ("kev", "exposed", "patch_available", "urgent"):
+        page.locator(f'select[name="{field}"]').select_option(value="1")
+    click("Record decision")
+    page.get_by_text("Decision recorded for report").wait_for()
+    assert b"6.2,0.25,1,3,1,1,10,1" in download("Export training CSV")
     click("Overview")
     click("Sign out")
     page.get_by_label("Username").wait_for()
     assert not errors, errors
-    print("PASS: sign in, asset creation, analysis, CVE deduplication, sign out")
+    print("PASS: sign in, asset, analysis, CVE deduplication, save, task, portfolio, Copilot, guard, exports, labels, sign out")
     browser.close()

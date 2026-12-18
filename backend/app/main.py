@@ -29,7 +29,7 @@ from app.utils.file_parser import parse_uploaded_file
 app = FastAPI(
     title="SecureAI Sentinel API",
     description="Practical Multi-Agent AI Vulnerability Triage Platform with local RAG, scanner parsing, CVSS-style scoring, ticket export, and workspace storage.",
-    version="4.0.0-rc1",
+    version="5.0.0-dev",
 )
 
 storage = StorageService()
@@ -52,7 +52,7 @@ def root():
     return {
         "project": "SecureAI Sentinel",
         "status": "running",
-        "version": "v4.0.0-rc1",
+        "version": "v5.0.0-dev",
         "features": [
             "multi-agent",
             "local-rag",
@@ -68,7 +68,7 @@ def root():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "version": "4.0.0-rc1"}
+    return {"status": "ok", "version": "5.0.0-dev"}
 
 
 @app.post("/api/analyze", response_model=AnalysisResponse)

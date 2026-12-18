@@ -28,6 +28,7 @@ writes = {
     "tasks",
     "assets",
     "copilot",
+    "decisions",
     "enrich",
 }
 
@@ -122,7 +123,7 @@ def install(app, storage):
                 await run_in_threadpool(record, actor, resource, 403)
                 return JSONResponse({"detail": "Permission denied"}, 403)
         response = await call_next(request)
-        if request.method != "GET" or resource in {"reports", "benchmark"}:
+        if request.method != "GET" or resource in {"reports", "benchmark", "decisions"}:
             await run_in_threadpool(
                 record, actor, request.method + " " + resource, response.status_code
             )

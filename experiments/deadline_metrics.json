@@ -1,0 +1,22 @@
+{
+  "snapshot": "2026.12.16",
+  "total": 1850,
+  "target": "Remediation window of 14 days or less",
+  "holdout_start": "2026-01-01",
+  "train": 1197,
+  "test": 366,
+  "test_positive": 322,
+  "logistic": {
+    "auroc": 0.9828,
+    "precision": 1.0,
+    "recall": 0.8478,
+    "f1": 0.9176
+  },
+  "recent_100_baseline": {
+    "auroc": 0.9823,
+    "precision": 1.0,
+    "recall": 0.8478,
+    "f1": 0.9176
+  },
+  "sha256": "e0db6314adf0ad784753d9afb371cf848a98ecd849be06aa226b7de25ec86ffa"
+}

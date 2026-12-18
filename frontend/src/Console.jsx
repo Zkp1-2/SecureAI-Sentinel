@@ -8,6 +8,8 @@ import {
   FileText,
 } from "lucide-react";
 import "./console.css";
+import Portfolio from "./Portfolio";
+import Decisions from "./Decisions";
 
 const base = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
 let token = "";
@@ -97,6 +99,7 @@ export default function Console({ children }) {
     users: [],
   });
   const [history, setHistory] = useState([]),
+    [asking, setAsking] = useState(false),
     [lookup, setLookup] = useState(null);
   const admin = user?.role === "admin",
     edit = user && user.role !== "viewer";
@@ -105,6 +108,7 @@ export default function Console({ children }) {
     setUser(null);
     setPage("Overview");
     setHistory([]);
+    setAsking(false);
     setLookup(null);
     setError("");
     setData({ assets: [], tasks: [], analyses: [], events: [], users: [] });
@@ -210,19 +214,21 @@ export default function Console({ children }) {
   );
   const pages = [
     "Overview",
+    "Portfolio",
     ...(edit ? ["Analyze"] : []),
     "Assets",
     "Remediation",
     "Reports",
-    ...(edit ? ["Intelligence", "Copilot"] : []),
+    ...(edit ? ["Intelligence", "Copilot", "Decisions"] : []),
     ...(admin ? ["Users", "Audit"] : []),
   ];
   async function download(kind) {
-    const res = await apiFetch(base + "/api/reports/" + kind);
+    const training = kind === "training";
+    const res = await apiFetch(base + (training ? "/api/decisions/training.csv" : "/api/reports/" + kind));
     if (!res.ok) throw Error("Export unavailable");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(await res.blob());
-    a.download = "analyses." + kind;
+    a.download = training ? "training.csv" : "analyses." + kind;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
@@ -255,15 +261,17 @@ export default function Console({ children }) {
         <div hidden={page !== "Analyze"}>{edit && children}</div>
         {page !== "Analyze" && (
           <main className="ops">
-            <small>SECURITY OPERATIONS / V4 RC1</small>
+            <small>SECURITY OPERATIONS / V5 PREVIEW</small>
             <h1>{page}</h1>
             {error && <p role="alert">{error}</p>}
+            {page === "Portfolio" && <Portfolio tasks={tasks} openTasks={() => setPage("Remediation")} />}
+            {page === "Decisions" && edit && <Decisions {...{choose, submit, call, admin, download, attempt}} />}
             {page === "Overview" && (
               <>
                 <section className="stats4">
                   {[
                     [Server, "Assets", assets.length],
-                    [FileText, "Saved reports", analyses.length],
+                    [FileText, "Reports (latest 200)", analyses.length],
                     [
                       CheckSquare,
                       "Active tasks",
@@ -282,7 +290,7 @@ export default function Console({ children }) {
                     </article>
                   ))}
                 </section>
-                <h2>Risk distribution</h2>
+                <h2>Risk distribution · latest 200 reports</h2>
                 {["Critical", "High", "Medium", "Low"].map((s) => {
                   const n = analyses.filter((a) => a.severity === s).length;
                   return (
@@ -420,15 +428,21 @@ export default function Console({ children }) {
             {page === "Copilot" && (
               <>
                 <p>
-                  Read-only search in saved evidence and local references.
+                  IntentGuard · Read-only search in saved evidence and local references.
                   History lasts until sign-out.
                 </p>
                 <form
                   onSubmit={submit(async (v) => {
-                    const response = await call("copilot", v);
-                    setHistory((h) =>
-                      [{ ...v, ...response }, ...h].slice(0, 20),
-                    );
+                    const current = token;
+                    setAsking(true);
+                    try {
+                      const response = await call("copilot", v);
+                      if (current === token) {
+                        setHistory((h) => [{ ...v, ...response }, ...h].slice(0, 20));
+                      }
+                    } finally {
+                      if (current === token) setAsking(false);
+                    }
                   })}
                 >
                   {choose}
@@ -440,7 +454,11 @@ export default function Console({ children }) {
                       placeholder="Explain the risk or suggest a fix"
                     />
                   </label>
-                  <button>Ask</button>
+                  <label>
+                    Use local AI
+                    <input type="checkbox" name="local_ai" value="true" />
+                  </label>
+                  <button disabled={asking}>{asking ? "Reviewing…" : "Ask"}</button>
                 </form>
                 {history.map((h, i) => (
                   <article key={i}>
@@ -448,7 +466,8 @@ export default function Console({ children }) {
                       #{h.analysis_id} · {h.question}
                     </strong>
                     <p>{h.answer}</p>
-                    <small>Related references · {h.sources.join(" · ")}</small>
+                      <p>{h.mode} · {h.retrieval} · IntentGuard: {h.intent_guard}</p>
+                      {h.sources.length > 0 && <small>Related references · {h.sources.join(" · ")}</small>}
                   </article>
                 ))}
               </>

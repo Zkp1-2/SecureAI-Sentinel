@@ -19,6 +19,7 @@ from app.schemas.analysis import (
     VulnerabilityFinding,
 )
 from app.services import intelligence
+from app.services.intent_guard import inspect_intent
 from app.services.llm_client import LLMClient
 from app.utils.text import clean_text
 
@@ -51,7 +52,10 @@ class SecurityAnalysisOrchestrator:
             AgentTrace(agent=self.defense_agent.name, mode="template", output_summary=f"Generated {len(defenses)} defense recommendation(s)."),
         ]
 
-        llm_result = self._run_llm(cleaned, findings, risk, retrieved, use_llm)
+        guard = inspect_intent(cleaned) or inspect_intent(" ".join(h.content for h in retrieved))
+        llm_result = self._run_llm(cleaned, findings, risk, retrieved, False if guard else use_llm)
+        if guard:
+            traces.append(AgentTrace(agent="IntentGuard", mode="rules-only", output_summary=guard))
         llm_mode = "disabled"
         llm_error = None
         if llm_result.enabled and llm_result.parsed_json:
@@ -72,7 +76,7 @@ class SecurityAnalysisOrchestrator:
             f"The analysis combines local RAG context, evidence references, CVSS-style scoring, and "
             f"{'LLM augmentation' if llm_result.enabled and llm_result.parsed_json else 'deterministic multi-agent rules'} for a reproducible security review."
         )
-        evaluation = self._evaluate(findings, retrieved, llm_result.enabled and llm_result.parsed_json)
+        evaluation = self._evaluate(findings, retrieved, bool(llm_result.enabled and llm_result.parsed_json))
         final_report = self.report_agent.write(
             title=title,
             summary=summary,
@@ -102,7 +106,8 @@ class SecurityAnalysisOrchestrator:
             evaluation=evaluation,
             traces=traces,
             metadata={
-                "version": "v4.0.0-rc1",
+                "version": "v5.0.0-dev",
+                "intent_guard": guard or "allow",
                 "intelligence": intel,
                 "analysis_time_utc": datetime.now(timezone.utc).isoformat(),
                 "pipeline": [trace.agent for trace in traces],

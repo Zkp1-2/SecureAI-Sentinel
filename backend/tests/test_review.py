@@ -38,7 +38,7 @@ class ReviewTests(TestCase):
     def test_file_and_partial_failure(self, get):
         get.side_effect = [intel.requests.Timeout(), Mock(json=lambda: {
             "data":[{"cve":A, "epss":"0", "date":"2026-01-01"}]})]
-        data = Path("../samples/trivy_sample.json").read_bytes()
+        data = (Path(__file__).resolve().parents[2] / "samples/trivy_sample.json").read_bytes()
         response = client.post("/api/analyze-file?online_intel=true&use_llm=false",
                                files={"file":("trivy.json", data, "application/json")})
         row = response.json()["metadata"]["intelligence"]["rows"][0]

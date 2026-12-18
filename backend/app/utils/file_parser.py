@@ -59,9 +59,15 @@ def _parse_json_report(filename: str, text: str) -> ParsedUpload:
     return ParsedUpload(title, clean_text(normalized), {"parser": "scanner-json", "scanner": scanner, "finding_count": count, "source_filename": filename})
 
 
+def _record(value: Any) -> dict:
+    if not isinstance(value, dict):
+        raise ValueError("Expected an object in the scanner report")
+    return value
+
+
 def _detect_json_scanner(obj: Any) -> str | None:
     if isinstance(obj, dict):
-        if "site" in obj and ("alerts" in obj or any(isinstance(site, dict) and "alerts" in site for site in obj.get("site", []))):
+        if "site" in obj and ("alerts" in obj or (isinstance(obj["site"], list) and any(isinstance(site, dict) and "alerts" in site for site in obj["site"]))):
             return "OWASP ZAP"
         if "Results" in obj and isinstance(obj.get("Results"), list):
             return "Trivy"
@@ -79,6 +85,7 @@ def _normalize_zap(obj: Dict[str, Any]) -> tuple[List[str], int]:
             alerts.extend(site["alerts"])
     lines = ["Scanner Report Type: OWASP ZAP", "Source: dynamic application security testing report", ""]
     for idx, alert in enumerate(alerts[:120], 1):
+        _record(alert)
         name = alert.get("name") or alert.get("alert") or "Unnamed ZAP Alert"
         risk = alert.get("riskdesc") or alert.get("risk") or "Unknown"
         desc = _strip_html(alert.get("desc") or alert.get("description") or "")
@@ -94,17 +101,18 @@ def _normalize_trivy(obj: Dict[str, Any]) -> tuple[List[str], int]:
     lines = ["Scanner Report Type: Trivy", "Source: container/dependency vulnerability report", ""]
     count = 0
     for result in obj.get("Results", []) if isinstance(obj.get("Results"), list) else []:
-        target = result.get("Target", "unknown target") if isinstance(result, dict) else "unknown target"
+        target = _record(result).get("Target", "unknown target")
         for vuln in result.get("Vulnerabilities", []) if isinstance(result, dict) and isinstance(result.get("Vulnerabilities"), list) else []:
             count += 1
-            vid = vuln.get("VulnerabilityID", "Unknown CVE")
+            vid = _record(vuln).get("VulnerabilityID", "Unknown CVE")
             pkg = vuln.get("PkgName", "unknown package")
             severity = vuln.get("Severity", "Unknown")
-            title = vuln.get("Title") or vuln.get("Description", "")[:100]
+            desc = str(vuln.get("Description") or "")
+            title = vuln.get("Title") or desc[:100]
             fixed = vuln.get("FixedVersion", "")
-            desc = vuln.get("Description", "")
             lines += [f"Finding {count}: Vulnerable Dependency {vid} in {pkg}", f"Severity: {severity}", f"Location: {target}", f"Package: {pkg}", f"CVE: {vid}", f"Description: {title}. {desc}", f"Recommendation: upgrade {pkg} to fixed version {fixed or 'a patched version'}", ""]
         for misconf in result.get("Misconfigurations", []) if isinstance(result, dict) and isinstance(result.get("Misconfigurations"), list) else []:
+            _record(misconf)
             count += 1
             lines += [f"Finding {count}: Insecure Configuration {misconf.get('ID', '')}", f"Severity: {misconf.get('Severity', 'Unknown')}", f"Location: {target}", f"Description: {misconf.get('Title', '')} {misconf.get('Description', '')}", f"Recommendation: {misconf.get('Resolution', 'Harden configuration according to scanner guidance.')}", ""]
     return lines, count
@@ -114,7 +122,7 @@ def _normalize_semgrep(obj: Dict[str, Any]) -> tuple[List[str], int]:
     lines = ["Scanner Report Type: Semgrep", "Source: static application security testing report", ""]
     results = obj.get("results", []) if isinstance(obj.get("results"), list) else []
     for idx, finding in enumerate(results[:200], 1):
-        extra = finding.get("extra", {}) if isinstance(finding, dict) else {}
+        extra = _record(_record(finding).get("extra", {}))
         path = finding.get("path", "")
         line = finding.get("start", {}).get("line", "") if isinstance(finding.get("start"), dict) else ""
         lines += [

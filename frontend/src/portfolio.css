@@ -1,0 +1,33 @@
+.portfolio .filters, .portfolio .resolution {
+  display: flex; gap: 20px; align-items: center; flex-wrap: wrap;
+}
+.portfolio .filters { align-items: flex-end; margin: 25px 0; }
+.portfolio .filters label { max-width: 300px; }
+.portfolio .stats4 button {
+  background: #101b30; color: #bcd2eb; text-align: left; padding: 19px;
+  border: 1px solid #2a405c; margin: 0; border-radius: 14px; display: block;
+}
+.portfolio .stats4 svg { margin-right: 9px; vertical-align: middle; }
+.portfolio .stats4 button[aria-pressed=true] { background: #15333b; border-color: #72dfca; }
+.portfolio .stats4 strong, .portfolio td small { display: block; margin-top: 7px; }
+.portfolio .signals { display: grid; grid-template-columns: 1fr 1.4fr; gap: 16px; margin-top: 16px; }
+.portfolio .signals h2 { margin: 0 0 18px; }
+.portfolio .ring { width: 112px; height: 112px; display: grid; place-items: center; border-radius: 50%;
+  background: conic-gradient(#76e8cb var(--angle), #263951 0); }
+.portfolio .ring strong { display: grid; place-items: center; width: 91px; height: 91px; font-size: 24px;
+  background: #101b30; border-radius: 50%; }
+.portfolio .signal { display: grid; grid-template-columns: 140px 1fr 32px; align-items: center;
+  gap: 12px; margin-top: 12px; font-size: 14px; }
+.portfolio progress { width: 100%; accent-color: #7ddccb; }
+.portfolio .signal:last-child progress { accent-color: #ff997f; }
+.portfolio .queue { overflow-x: auto; margin-bottom: 18px; }
+.portfolio table { width: 100%; text-align: left; border-collapse: collapse; }
+.portfolio td, .portfolio th { padding: 14px; border-bottom: 1px solid #293852; white-space: nowrap; }
+.portfolio td:first-child { min-width: 165px; max-width: 350px; white-space: normal; overflow-wrap: anywhere; }
+.portfolio .late { color: #ffa996; }
+@media(max-width: 1050px) { .portfolio .signals { grid-template-columns: 1fr; } }
+@media(max-width: 500px) {
+  .portfolio .signal { grid-template-columns: 116px 1fr 24px; gap: 6px; }
+  .portfolio .filters label { max-width: 100%; }
+  .portfolio .stats4 { grid-template-columns: 1fr 1fr; }
+}
