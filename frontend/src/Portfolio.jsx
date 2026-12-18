@@ -7,14 +7,18 @@ export default function Portfolio({ tasks, openTasks }) {
   const [scope, setScope] = useState("Active");
   const [external, setExternal] = useState(false);
   const [limit, setLimit] = useState(8);
+  const [band, setBand] = useState("");
   const owners = [...new Set(tasks.map(t => t.owner))].sort();
   const pool = tasks.filter(t => (!owner || t.owner === owner) && (!external || t.exposed));
   const active = pool.filter(t => t.state !== "Fixed");
   const late = active.filter(t => t.overdue);
   const fixed = pool.length - active.length;
-  const due = pool.filter(t => scope === "All" || (scope === "Active" && t.state !== "Fixed")
+  const filtered = pool.filter(t => scope === "All" || (scope === "Active" && t.state !== "Fixed")
     || (scope === "Overdue" && t.overdue) || t.state === scope)
     .sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.due.localeCompare(b.due) || b.score - a.score);
+  const ranges = [["0–39",0,39],["40–59",40,59],["60–79",60,79],["80–100",80,100]];
+  const byScore = ([,lo,hi]) => filtered.filter(t => t.score >= lo && t.score <= hi);
+  const due = band ? byScore(ranges.find(r => r[0] === band)) : filtered;
   const risks = [
     ["Critical assets", active.filter(t => t.criticality === 5).length],
     ["Internet exposed", active.filter(t => t.exposed).length],
@@ -32,7 +36,7 @@ export default function Portfolio({ tasks, openTasks }) {
       <label>Exposure<select value={external ? "external" : "all"} onChange={e => {setExternal(e.target.value === "external"); setLimit(8);}}>
         <option value="all">All assets</option><option value="external">Internet exposed</option>
       </select></label>
-      <button onClick={() => {setOwner(""); setExternal(false); setScope("Active"); setLimit(8);}}>Reset filters</button>
+      <button onClick={() => {setOwner(""); setExternal(false); setScope("Active"); setLimit(8); setBand("");}}>Reset filters</button>
     </div>
     <div className="stats4">
       {[[ListTodo, "Active", active.length], [Clock3, "Overdue", late.length],
@@ -53,6 +57,17 @@ export default function Portfolio({ tasks, openTasks }) {
           <progress aria-label={label} max={active.length || 1} value={n}/><strong>{n}</strong></div>)}
       </article>
     </div>
+    <article className="score-chart">
+      <h2>Risk score · {scope.toLowerCase()} tasks</h2>
+      {ranges.map(range => {
+        const n = byScore(range).length;
+        return <button key={range[0]} aria-pressed={band === range[0]}
+          onClick={() => {setBand(band === range[0] ? "" : range[0]);setLimit(8);}}>
+          <span>{range[0]}</span><i><b style={{width: (n * 100 / (filtered.length || 1)) + "%"}} /></i>
+          <strong>{n}</strong>
+        </button>;
+      })}
+    </article>
     <h2 aria-live="polite">{scope} tasks · {due.length}</h2>
     {due.length ? <div className="queue"><table>
       <thead><tr>{["Asset", "Owner", "Risk", "Due", "Status"].map(s => <th key={s}>{s}</th>)}</tr></thead>

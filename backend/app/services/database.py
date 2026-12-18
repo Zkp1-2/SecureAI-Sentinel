@@ -24,8 +24,8 @@ class Session:
 
 
 @contextmanager
-def connect(path):
-    url = os.getenv("DATABASE_URL")
+def connect(path, *, local=False):
+    url = None if local else os.getenv("DATABASE_URL")
     if url:
         import psycopg
         from psycopg.rows import dict_row

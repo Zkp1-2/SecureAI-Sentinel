@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 tmp = tempfile.TemporaryDirectory()
 os.environ["SENTINEL_DB"] = str(Path(tmp.name) / "tests.db")
 os.environ["USE_LLM"] = "false"
+os.environ["SENTINEL_TEAMS"] = "qa-blue"
 os.environ.pop("DATABASE_URL", None)
 if os.getenv("TEST_DATABASE_URL"):
     os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]

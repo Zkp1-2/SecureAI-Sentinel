@@ -21,7 +21,7 @@ from app.schemas.analysis import (
     SavedAnalysisResponse,
 )
 from app.services.orchestrator import SecurityAnalysisOrchestrator
-from app.services import access, operations
+from app.services import access, operations, learning
 from app.services.storage import StorageService
 from app.services.tickets import build_remediation_ticket
 from app.utils.file_parser import parse_uploaded_file
@@ -29,11 +29,12 @@ from app.utils.file_parser import parse_uploaded_file
 app = FastAPI(
     title="SecureAI Sentinel API",
     description="Practical Multi-Agent AI Vulnerability Triage Platform with local RAG, scanner parsing, CVSS-style scoring, ticket export, and workspace storage.",
-    version="5.0.0-dev",
+    version="6.0.0-dev",
 )
 
 storage = StorageService()
 access.install(app, storage)
+learning.install(app, storage)
 
 app.add_middleware(
     CORSMiddleware,
@@ -52,7 +53,7 @@ def root():
     return {
         "project": "SecureAI Sentinel",
         "status": "running",
-        "version": "v5.0.0-dev",
+        "version": "v6.0.0-dev",
         "features": [
             "multi-agent",
             "local-rag",
@@ -68,7 +69,7 @@ def root():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "version": "5.0.0-dev"}
+    return {"status": "ok", "version": "6.0.0-dev"}
 
 
 @app.post("/api/analyze", response_model=AnalysisResponse)

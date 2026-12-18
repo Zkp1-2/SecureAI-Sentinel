@@ -10,14 +10,18 @@ import {
 import "./console.css";
 import Portfolio from "./Portfolio";
 import Decisions from "./Decisions";
+import { Watch, Sessions } from "./Watch";
 
 const base = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
 let token = "";
+let team = "default";
 export async function apiFetch(url, options = {}) {
+  const sent = token;
   const res = await fetch(url, {
     ...options,
-    headers: { ...options.headers, Authorization: "Bearer " + token },
+    headers: { ...options.headers, Authorization: "Bearer " + sent, "X-Workspace": team },
   });
+  if (sent !== token) throw Error("Session changed.");
   if (res.status === 401) window.dispatchEvent(new Event("sentinel-expired"));
   return res;
 }
@@ -105,6 +109,7 @@ export default function Console({ children }) {
     edit = user && user.role !== "viewer";
   function logout() {
     token = "";
+    team = "default";
     setUser(null);
     setPage("Overview");
     setHistory([]);
@@ -183,12 +188,18 @@ export default function Console({ children }) {
         <p>Sign in to your security workspace.</p>
         <form
           onSubmit={submit(async (v) => {
+            team = v.team.trim() || "default";
+            delete v.team;
             const u = await call("login", v);
             token = u.token;
             setUser({ name: u.name, role: u.role });
           })}
         >
+          <label>Workspace<input name="team" defaultValue="default" required /></label>
           {credentials}
+          <label>Authenticator code (if enrolled)
+            <input name="otp" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" />
+          </label>
           <button>Sign in</button>
         </form>
         <p role="alert">{error}</p>
@@ -215,12 +226,14 @@ export default function Console({ children }) {
   const pages = [
     "Overview",
     "Portfolio",
+    "Watch",
     ...(edit ? ["Analyze"] : []),
     "Assets",
     "Remediation",
     "Reports",
     ...(edit ? ["Intelligence", "Copilot", "Decisions"] : []),
     ...(admin ? ["Users", "Audit"] : []),
+    "Sessions",
   ];
   async function download(kind) {
     const training = kind === "training";
@@ -251,9 +264,12 @@ export default function Console({ children }) {
           </button>
         ))}
         <small>
-          {user.name} · {user.role}
+          {user.name} · {user.role} · {team}
         </small>
-        <button onClick={logout}>
+        <button onClick={() => attempt(async () => {
+          await call("session/current", {}, "DELETE");
+          logout();
+        })}>
           <LogOut size={14} /> Sign out
         </button>
       </aside>
@@ -261,10 +277,12 @@ export default function Console({ children }) {
         <div hidden={page !== "Analyze"}>{edit && children}</div>
         {page !== "Analyze" && (
           <main className="ops">
-            <small>SECURITY OPERATIONS / V5 PREVIEW</small>
+            <small>SECURITY OPERATIONS / V6 PREVIEW</small>
             <h1>{page}</h1>
             {error && <p role="alert">{error}</p>}
             {page === "Portfolio" && <Portfolio tasks={tasks} openTasks={() => setPage("Remediation")} />}
+            {page === "Watch" && <Watch call={call} openTasks={() => setPage("Remediation")}/>}
+            {page === "Sessions" && <Sessions call={call} attempt={attempt}/>}
             {page === "Decisions" && edit && <Decisions {...{choose, submit, call, admin, download, attempt}} />}
             {page === "Overview" && (
               <>
@@ -454,6 +472,13 @@ export default function Console({ children }) {
                       placeholder="Explain the risk or suggest a fix"
                     />
                   </label>
+                  <label>Response language
+                    <select name="language">
+                      <option value="auto">Automatic</option>
+                      <option value="en">English</option>
+                      <option value="vi">Vietnamese</option>
+                    </select>
+                  </label>
                   <label>
                     Use local AI
                     <input type="checkbox" name="local_ai" value="true" />
@@ -467,6 +492,7 @@ export default function Console({ children }) {
                     </strong>
                     <p>{h.answer}</p>
                       <p>{h.mode} · {h.retrieval} · IntentGuard: {h.intent_guard}</p>
+                      {h.validation && <p>Evidence check · {h.validation}</p>}
                       {h.sources.length > 0 && <small>Related references · {h.sources.join(" · ")}</small>}
                   </article>
                 ))}

@@ -106,7 +106,7 @@ class SecurityAnalysisOrchestrator:
             evaluation=evaluation,
             traces=traces,
             metadata={
-                "version": "v5.0.0-dev",
+                "version": "v6.0.0-dev",
                 "intent_guard": guard or "allow",
                 "intelligence": intel,
                 "analysis_time_utc": datetime.now(timezone.utc).isoformat(),
